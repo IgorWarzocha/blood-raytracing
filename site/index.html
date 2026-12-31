@@ -19,7 +19,8 @@ nav { gap:clamp(0px,1vw,16px); flex-wrap:wrap }
 a { min-height:44px; padding:0 10px; color:#d5e1ef; text-decoration:none; gap:7px; font-weight:500 }
 a:hover, a:focus-visible { color:#7ce8ff; background:#152435; border-radius:6px }
 iframe { display:block; border:0; width:100%; height:100%; min-height:0 }
-@media (max-width:580px) { a span { display:none } a { padding:0 12px } }
+@media (max-width:700px) { a span { display:none } a { padding:0 12px } }
+@media (max-width:360px) { a { padding:0 8px } header { padding-inline:6px } }
 </style>
 </head>
 <body>
@@ -28,6 +29,7 @@ iframe { display:block; border:0; width:100%; height:100%; min-height:0 }
 <nav aria-label="Framework and demo">
 <a href="https://github.com/IgorWarzocha/blood-raytracing/blob/main/rayframe/INTEGRATION.md" aria-label="Integration guide" title="Integration guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><span>Integration guide</span></a>
 <a href="https://github.com/IgorWarzocha/blood-raytracing" aria-label="Source on GitHub" title="Source on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>Source</span></a>
+<a href="https://github.com/IgorWarzocha/blood-ml" aria-label="Blood ML training pipeline" title="Blood ML training pipeline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 6-12 6V6"/><circle cx="5" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="12" r="2.5"/></svg><span>Blood ML</span></a>
 <a href="low-orbit.html" download="Low Orbit.html" aria-label="Download Low Orbit" title="Download Low Orbit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>Download</span></a>
 <a href="low-orbit.html" aria-label="Open demo in full window" title="Open demo in full window"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></a>
 </nav>

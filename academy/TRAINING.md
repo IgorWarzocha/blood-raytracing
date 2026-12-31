@@ -1,5 +1,7 @@
 # Retrain the Low Orbit pilots
 
+[Blood ML](https://github.com/IgorWarzocha/blood-ml) supplies the CPU trainer and inference code. Low Orbit generates the training examples, exports the weights and runs the model locally for each pilot.
+
 Use Blood 0.0.28 and Bash on Linux. From the game root, run:
 
 ```sh
@@ -7,7 +9,7 @@ git clone https://github.com/IgorWarzocha/blood-ml.git /tmp/blood-ml
 tools/train-pilot /tmp/blood-ml
 ```
 
-The script reads commit `f9f145380d5cdf5956f91cb31233c4050249dc02` from that clone. It builds the upstream trainer and a copy of the game in a temporary directory. Blood may fetch the trainer's locked CSV dependency on first use. After the checks pass, the script replaces two files in `pilot/src`:
+The script reads [commit f9f1453](https://github.com/IgorWarzocha/blood-ml/commit/f9f145380d5cdf5956f91cb31233c4050249dc02) from that clone. It builds the upstream trainer and a copy of the game in a temporary directory. Blood may fetch the trainer's locked CSV dependency on first use. After the checks pass, the script replaces two files in `pilot/src`:
 
 * `predict.blood` comes from `template/lib.blood` in Igor Warzocha's Blood ML. Only the single-row SIMD function remains, private to the pilot package.
 * `model.blood` contains the trained coefficients and parity tests against Blood ML's scalar reference. The exporter folds feature scaling into the weights.

@@ -2,7 +2,7 @@
 
 [Play Low Orbit](https://igorwarzocha.github.io/blood-raytracing/) · [Download the offline demo](https://igorwarzocha.github.io/blood-raytracing/low-orbit.html)
 
-Rayframe is a proof of concept for rendering Blood games in the browser. Blood writes meshes and frame data to WebAssembly memory. WebGPU rasterizes the visible surfaces and traces rays for shadows and reflections. WebGL2 keeps the game playable without ray tracing. Low Orbit is the example game.
+Rayframe is a proof of concept for rendering Blood games in the browser. Blood writes meshes and frame data to WebAssembly memory. WebGPU rasterizes the visible surfaces and traces rays for shadows and reflections. WebGL2 keeps the game playable without ray tracing. Low Orbit is the example game. Its pilots use a model trained with [Blood ML](https://github.com/IgorWarzocha/blood-ml). The [training guide](../academy/TRAINING.md) explains how to reproduce the model and compare its orders with nearest-target attacks.
 
 Copy the `rayframe/` directory into a Blood 0.0.28 workspace alongside the game. It has no package dependencies, host capabilities or runtime dependency on Bloodshot. The game owns time, input, cameras and simulation. Rayframe owns rendering.
 
