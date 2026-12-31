@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03070d">
+<title>Low Orbit · Rayframe</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme:dark; background:#03070d; color:#fff; font:14px system-ui,sans-serif }
+* { box-sizing:border-box }
+body { margin:0; overflow:hidden; user-select:none }
+#stage,canvas { display:block; width:100vw; height:100dvh }
+#stage { outline:none; touch-action:none; cursor:crosshair }
+#stage:active { cursor:grabbing }
+#stage:focus-visible { outline:2px solid #ffcc8b; outline-offset:-2px }
+nav,#meter,#notice,#error { background:#070c14e8; border:1px solid #acccff3b; border-radius:10px; position:fixed }
+nav { display:flex; width:max-content; gap:1px; left:50%; transform:translateX(-50%); padding:4px;
+  bottom:max(15px,env(safe-area-inset-bottom)); max-width:96vw; justify-content:center; flex-wrap:wrap;
+  box-shadow:0 3px 26px #0008; transition:opacity .32s }
+button { width:clamp(33px,5vw,43px); height:40px; display:grid; place-items:center; padding:0;
+  background:none; border:0; color:#ebf2ff; cursor:pointer; border-radius:6px }
+button:focus-visible { outline:2px solid #fff; outline-offset:-2px }
+button[aria-pressed="true"] { color:#ffb876; background:#ff96341c }
+button:hover { background:#ffffff21 }
+button:active { background:#ffffff35 }
+svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round }
+[hidden] { display:none }
+.idle nav:not(:focus-within):not(:hover) { opacity:0; pointer-events:none }
+#meter { left:16px; top:max(16px,env(safe-area-inset-top)); padding:11px 14px; pointer-events:none; white-space:pre;
+  font:12px/1.65 ui-monospace,monospace; color:#ced8ed; font-variant-numeric:tabular-nums }
+#meter::first-line { font-size:13px; color:white; font-weight:650 }
+#notice,#error { padding:10px 16px; left:50%; transform:translateX(-50%); text-align:center }
+#notice { top:16px; pointer-events:none }
+#error { top:38%; white-space:pre-wrap; max-width:32rem; width:90%; user-select:text }
+#loading { position:fixed; inset:0; display:grid; place-items:center; letter-spacing:.05em; color:#dbe6f4 }
+#loading[hidden] { display:none }
+@media(prefers-reduced-motion:reduce) { nav { transition:none } }
+@media(max-width:500px) { nav { width:max-content } }
+</style>
+</head>
+<body>
+<main id="stage" tabindex="0" aria-label="Orbital battle. Drag to orbit, scroll to zoom, click a ship to fire. Enter fires straight ahead.">
+<canvas role="img" aria-label="Armoured ships exchange fire above a planet at sunrise."></canvas>
+</main>
+<div id="loading" role="status">Loading fleet…</div>
+<nav aria-label="Battle controls" hidden>
+<button id="play"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg></button>
+<button id="slow"><svg viewBox="0 0 24 24"><path d="M6 5v14l10-7zM19 5v14"/></svg></button>
+<button id="replay"><svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/></svg></button>
+<button id="camera"><svg viewBox="0 0 24 24"><path d="M3 6h12v12H3zM15 10l6-3v10l-6-3"/></svg></button>
+<button id="fire"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></svg></button>
+<button id="rays"><svg viewBox="0 0 24 24"><path d="M2 18h20M4 5l8 13 8-13m-6 1 6-1 1 6"/></svg></button>
+<button id="stats"><svg viewBox="0 0 24 24"><path d="M2 13h5l3-9 4 16 3-9 2 2h3"/></svg></button>
+<button id="full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+</nav>
+<output id="meter" aria-live="off" hidden></output>
+<output id="notice" hidden></output>
+<div id="error" role="alert" hidden></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
