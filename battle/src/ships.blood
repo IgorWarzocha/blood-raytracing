@@ -1,0 +1,64 @@
+namespace battle
+
+@export("battle_model")
+pub fn battle_model(id: u32, mut out: [f32]) -> u32 {
+    let hull = rayframe.Mesh.new()
+    match id {
+        0 => flagship(mut hull)
+        1 => dreadnought_hull(mut hull)
+        2 => strike(mut hull)
+        3 => interceptor(mut hull)
+        _ => return 0
+    }
+    hull.write(mut out)
+}
+
+priv fn sides() -> [f32; 2] { [-1.0, 1.0] }
+
+priv fn ivory() -> rayframe.Material {
+    rayframe.Material { base: v(0.81, 0.77, 0.655), roughness: 0.61 }
+}
+
+priv fn orange() -> rayframe.Material {
+    rayframe.Material { base: v(0.82, 0.126, 0.022), roughness: 0.55 }
+}
+
+priv fn slate() -> rayframe.Material {
+    rayframe.Material { base: v(0.133, 0.164, 0.192), roughness: 0.41 }
+}
+
+priv fn brass() -> rayframe.Material {
+    rayframe.Material { base: v(0.57, 0.312, 0.104), roughness: 0.39 }
+}
+
+priv fn iron() -> rayframe.Material {
+    rayframe.Material { base: v(0.064, 0.073, 0.086), roughness: 0.39 }
+}
+
+priv fn steel() -> rayframe.Material {
+    rayframe.Material { base: v(0.29, 0.32, 0.34), roughness: 0.34 }
+}
+
+priv fn void_black() -> rayframe.Material {
+    rayframe.Material { base: v(0.016, 0.021, 0.027), roughness: 0.48 }
+}
+
+priv fn glass() -> rayframe.Material {
+    rayframe.Material { base: v(0.026, 0.092, 0.13), roughness: 0.14 }
+}
+
+priv fn ice() -> rayframe.Material {
+    rayframe.Material { base: v(0.38, 0.81, 1.0), roughness: -6.0 }
+}
+
+priv fn fire() -> rayframe.Material {
+    rayframe.Material { base: v(1.0, 0.205, 0.037), roughness: -7.0 }
+}
+
+priv fn red() -> rayframe.Material {
+    rayframe.Material { base: v(1.0, 0.028, 0.009), roughness: -5.0 }
+}
+
+priv fn lamp() -> rayframe.Material {
+    rayframe.Material { base: v(1.0, 0.76, 0.41), roughness: -4.0 }
+}

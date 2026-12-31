@@ -1,0 +1,78 @@
+namespace battle
+
+@derive(Copy)
+priv struct Panel {
+    a: rayframe.Vec3
+    b: rayframe.Vec3
+    c: rayframe.Vec3
+    d: rayframe.Vec3
+    normal: rayframe.Vec3
+    depth: f32
+}
+
+priv fn blend(a: rayframe.Vec3, b: rayframe.Vec3, t: f32) -> rayframe.Vec3 {
+    a.plus(b.minus(a).times(t))
+}
+
+priv fn Panel.point(p: Panel, u: f32, t: f32) -> rayframe.Vec3 {
+    blend(blend(p.a, p.b, u), blend(p.c, p.d, u), t)
+}
+
+priv fn tint(m: rayframe.Material, gain: f32) -> rayframe.Material {
+    rayframe.Material { base: m.base.times(gain), roughness: m.roughness }
+}
+
+priv fn patch(mut h: rayframe.Mesh, p: Panel, u: f32, t: f32, w: f32, height: f32,
+    rise: f32, paint: rayframe.Material) {
+    let top: [rayframe.Vec3; 4] = [p.point(u, t), p.point(u + w, t),
+        p.point(u + w, t + height), p.point(u, t + height)]
+    let base = top
+    for i in 0..4 {
+        top[i] = top[i].plus(p.normal.times(p.depth + rise))
+        base[i] = top[i].minus(p.normal.times(0.012))
+    }
+    solid(mut h, paint, base, top)
+}
+
+priv fn fit_panel(mut h: rayframe.Mesh, p: Panel, gap: f32, paint: rayframe.Material, k: u64, i: u64) {
+    let top: [rayframe.Vec3; 4] = [p.point(0.013, gap), p.point(0.987, gap),
+        p.point(0.987, 1.0 - gap), p.point(0.013, 1.0 - gap)]
+    let base = top
+    for j in 0..4 {
+        base[j] = top[j].minus(p.normal.times(0.012))
+        let q = top[j].plus(p.normal.times(p.depth))
+        top[j] = v(q.x, q.y, std.num.min(5.0, q.z))
+    }
+    h.cap(base, iron(), true)
+    h.join(base, top, steel())
+    h.cap(top, tint(paint, 0.89 + 0.038 * ((k * 7 + i * 3) % 5).to_f32()), false)
+    if gap > 0.025 || i % 2 != 0 { return }
+
+    // Flush service hatch, latch and registration stencil.
+    let u: f32 = if k % 2 != 0 { 0.11 } else { 0.59 }
+    patch(mut h, p, u, 0.12, 0.3, 0.35, 0.002, iron())
+    patch(mut h, p, u + 0.012, 0.132, 0.276, 0.326, 0.004, tint(paint, 0.78))
+    patch(mut h, p, u + 0.03, 0.16, 0.04, 0.11, 0.006, steel())
+    for t in 0..3 {
+        patch(mut h, p, 0.16, 0.73 + t.to_f32() * 0.054, 0.13, 0.025, 0.003,
+            if t == 0 { orange() } else { iron() })
+    }
+}
+
+// Individually seated plates over a continuous pressure vessel.
+// Each interval carries its own livery. Inset the seams in world units.
+priv fn plate(mut h: rayframe.Mesh, stations: [[f32; 5]], colors: [rayframe.Material], cut: f32) {
+    loft(mut h, iron(), stations, cut)
+    for k in 1..stations.len() {
+        let a = section(stations[k - 1], cut)
+        let b = section(stations[k], cut)
+        let gap = std.num.min(0.09, 0.012 / (b[0].z - a[0].z))
+        for i in 0..8 {
+            let j = (i + 1) % 8
+            let normal = unit_axis(a[j].minus(a[i]).cross(b[i].minus(a[i])))
+            let depth = 0.033 + 0.005 * ((i + k * 3) % 4).to_f32()
+            let p = Panel { a: a[i], b: a[j], c: b[i], d: b[j], normal, depth }
+            fit_panel(mut h, p, gap, colors[k - 1], k, i)
+        }
+    }
+}

@@ -1,0 +1,44 @@
+namespace battle
+
+priv fn check_ship(out: [f32], vertices: u64, boxes: u64, drives: u64) {
+    let size = out.len()
+    assert out[0] == 1.0 && out[1] == vertices.to_f32()
+    assert out[2] == boxes.to_f32() && out[3] == drives.to_f32()
+    for value in out { assert value.is_finite() }
+    let min_z: f32 = 5.0
+    let max_z: f32 = -5.0
+    for i in 0..vertices {
+        let j = 4 + 10 * i
+        min_z = std.num.min(min_z, out[j + 2])
+        max_z = std.num.max(max_z, out[j + 2])
+        let x = out[j + 3]
+        let y = out[j + 4]
+        let z = out[j + 5]
+        assert (x * x + y * y + z * z - 1.0).abs() < 0.00001
+    }
+    assert min_z == -5.0 && max_z == 5.0
+    for i in 0..drives {
+        let j = size - 4 * (drives - i)
+        assert out[j + 2] < -4.0 && out[j + 3] > 0.0
+    }
+}
+
+test "ship packets preserve hull detail, unit normals and aft drive sockets" {
+    let vertices: [u64; 4] = [59232, 71100, 4512, 3984]
+    let boxes: [u64; 4] = [14, 17, 7, 7]
+    let drives: [u64; 4] = [8, 8, 3, 3]
+    for id in 0..4 {
+        let size = 4 + vertices[id] * 10 + boxes[id] * 9 + drives[id] * 4
+        let storage: Vec<f32> = Vec.filled(size, std.f32.NAN)
+        let out = storage.slice_mut(0, size)
+        assert battle_model(id.to_u32(), mut out) == size.to_u32()
+        check_ship(out, vertices[id], boxes[id], drives[id])
+    }
+}
+
+test "bad model ids and undersized buffers return no packet" {
+    let out: [f32; 4] = [9.0; 4]
+    assert battle_model(4, mut out) == 0
+    assert battle_model(3, mut out) == 0
+    assert out[0] == 9.0
+}

@@ -2,5 +2,5 @@ Package {
     name: "battle"
     caps: []
     deps: [Dep { name: "rayframe" }]
-    ffi: Ffi { symbols: ["battle_frame"] }
+    ffi: Ffi { symbols: ["battle_frame", "battle_model"] }
 }

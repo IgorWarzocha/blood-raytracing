@@ -1,0 +1,122 @@
+namespace rayframe
+
+@derive(Copy)
+pub struct Material {
+    base: Vec3
+    // Negative values encode emission gain instead of surface roughness.
+    roughness: f32
+}
+
+@derive(Copy)
+priv struct Triangle { a: Vec3, b: Vec3, c: Vec3, normal: Vec3, paint: Material }
+
+@derive(Copy)
+priv struct Proxy { low: Vec3, high: Vec3, color: Vec3 }
+
+pub struct Socket { name: str, position: Vec3, radius: f32 }
+
+pub struct Mesh {
+    priv faces: Vec<Triangle>
+    priv boxes: Vec<Proxy>
+    priv attachments: Vec<Socket>
+    priv valid: bool
+}
+
+pub fn Mesh.new() -> Mesh {
+    Mesh { faces: [], boxes: [], attachments: [], valid: true }
+}
+
+pub fn Vec3.minus(a: Vec3, b: Vec3) -> Vec3 {
+    xyz(a.x - b.x, a.y - b.y, a.z - b.z)
+}
+
+pub fn Mesh.triangle(mut mesh: Mesh, a: Vec3, b: Vec3, c: Vec3, paint: Material) {
+    let area = b.minus(a).cross(c.minus(a))
+    let length = (area.x * area.x + area.y * area.y + area.z * area.z).sqrt()
+    if !length.is_finite() || length <= 0.0 || !finite(paint.base) || !paint.roughness.is_finite() {
+        mesh.valid = false
+        return
+    }
+    mesh.faces.push(Triangle { a, b, c, normal: area.times(1.0 / length), paint })
+}
+
+/// Fan triangulation of a convex ring. Reverse the back cap of a loft.
+pub fn Mesh.cap(mut mesh: Mesh, ring: [Vec3], paint: Material, reverse: bool) {
+    let n = ring.len()
+    if n < 3 { mesh.valid = false; return }
+    for i in 2..n {
+        if reverse { mesh.triangle(ring[n - 1], ring[n - i], ring[n - i - 1], paint) }
+        else { mesh.triangle(ring[0], ring[i - 1], ring[i], paint) }
+    }
+}
+
+pub fn Mesh.join(mut mesh: Mesh, a: [Vec3], b: [Vec3], paint: Material) {
+    if a.len() < 3 || a.len() != b.len() { mesh.valid = false; return }
+    for i in 0..a.len() {
+        let j = (i + 1) % a.len()
+        mesh.triangle(a[i], a[j], b[j], paint)
+        mesh.triangle(a[i], b[j], b[i], paint)
+    }
+}
+
+pub fn Mesh.proxy(mut mesh: Mesh, low: Vec3, high: Vec3, color: Vec3) {
+    if !finite(low) || !finite(high) || !finite(color) ||
+        low.x >= high.x || low.y >= high.y || low.z >= high.z {
+        mesh.valid = false
+        return
+    }
+    mesh.boxes.push(Proxy { low, high, color })
+}
+
+pub fn Mesh.socket(mut mesh: Mesh, move socket: Socket) {
+    if !finite(socket.position) || !socket.radius.is_finite() || socket.radius <= 0.0 {
+        mesh.valid = false
+        return
+    }
+    mesh.attachments.push(move socket)
+}
+
+/// Names are local to the author. The packet preserves insertion order.
+pub fn Mesh.sockets(mesh: Mesh) -> [Socket] { mesh.attachments.view_of() }
+
+priv fn triple(mut out: [f32], i: u64, p: Vec3) {
+    out[i] = p.x
+    out[i + 1] = p.y
+    out[i + 2] = p.z
+}
+
+priv fn vertex(mut out: [f32], i: u64, p: Vec3, face: Triangle) {
+    triple(mut out, i, p)
+    triple(mut out, i + 3, face.normal)
+    block(mut out, i + 6, face.paint.base, face.paint.roughness)
+}
+
+/// Model v1: counts, unindexed vertices, ray boxes, attachment spheres.
+/// Reject malformed geometry or short buffers before writing any records.
+pub fn Mesh.write(mesh: Mesh, mut out: [f32]) -> u32 {
+    let vertices = mesh.faces.len() * 3
+    let size = 4 + vertices * 10 + mesh.boxes.len() * 9 + mesh.attachments.len() * 4
+    if !mesh.valid || size > 1048576 || size > out.len() { return 0 }
+    out[0] = 1.0
+    out[1] = vertices.to_f32()
+    out[2] = mesh.boxes.len().to_f32()
+    out[3] = mesh.attachments.len().to_f32()
+    let i: u64 = 4
+    for face in mesh.faces {
+        vertex(mut out, i, face.a, face)
+        vertex(mut out, i + 10, face.b, face)
+        vertex(mut out, i + 20, face.c, face)
+        i += 30
+    }
+    for item in mesh.boxes {
+        triple(mut out, i, item.low)
+        triple(mut out, i + 3, item.high)
+        triple(mut out, i + 6, item.color)
+        i += 9
+    }
+    for socket in mesh.attachments {
+        block(mut out, i, socket.position, socket.radius)
+        i += 4
+    }
+    size.to_u32()
+}

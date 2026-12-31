@@ -1,0 +1,116 @@
+namespace battle
+
+priv fn unit_axis(p: rayframe.Vec3) -> rayframe.Vec3 {
+    p.times(1.0 / (p.x * p.x + p.y * p.y + p.z * p.z).sqrt())
+}
+
+// Transverse stations: z, centre x/y, half beam, half depth.
+priv fn section(s: [f32; 5], cut: f32) -> [rayframe.Vec3; 8] {
+    let z = s[0]
+    let x = s[1]
+    let y = s[2]
+    let w = s[3]
+    let h = s[4]
+    let k = 1.0 - cut
+    [v(x + w, y - k * h, z), v(x + w, y + k * h, z),
+     v(x + k * w, y + h, z), v(x - k * w, y + h, z),
+     v(x - w, y + k * h, z), v(x - w, y - k * h, z),
+     v(x - k * w, y - h, z), v(x + k * w, y - h, z)]
+}
+
+priv fn loft(mut h: rayframe.Mesh, paint: rayframe.Material, stations: [[f32; 5]], cut: f32) {
+    let previous = section(stations[0], cut)
+    h.cap(previous, paint, true)
+    for i in 1..stations.len() {
+        let ring = section(stations[i], cut)
+        h.join(previous, ring, paint)
+        previous = ring
+    }
+    h.cap(previous, paint, false)
+}
+
+priv fn solid(mut h: rayframe.Mesh, paint: rayframe.Material, a: [rayframe.Vec3], b: [rayframe.Vec3]) {
+    h.cap(a, paint, true)
+    h.join(a, b, paint)
+    h.cap(b, paint, false)
+}
+
+priv fn rectangle(x: f32, y: f32, z: f32, w: f32, height: f32) -> [rayframe.Vec3; 4] {
+    [v(x + w, y - height, z), v(x + w, y + height, z),
+     v(x - w, y + height, z), v(x - w, y - height, z)]
+}
+
+priv fn block_shape(mut h: rayframe.Mesh, paint: rayframe.Material,
+    x: f32, y: f32, z: f32, w: f32, height: f32, length: f32) {
+    solid(mut h, paint, rectangle(x, y, z - length * 0.5, w * 0.5, height * 0.5),
+        rectangle(x, y, z + length * 0.5, w * 0.5, height * 0.5))
+}
+
+// Interior ray volumes use half extents like the station profiles.
+priv fn proxy(mut h: rayframe.Mesh, paint: rayframe.Material,
+    x: f32, y: f32, z: f32, w: f32, height: f32, length: f32) {
+    h.proxy(v(x - w, y - height, z - length), v(x + w, y + height, z + length), paint.base)
+}
+
+priv fn circle(center: rayframe.Vec3, u: rayframe.Vec3, w: rayframe.Vec3,
+    radius: f32, segments: u64) -> Vec<rayframe.Vec3> {
+    let ring: Vec<rayframe.Vec3> = Vec.with_capacity(segments)
+    for i in 0..segments {
+        let angle = 6.283185307 * i.to_f32() / segments.to_f32()
+        ring.push(center.plus(u.times(radius * angle.cos())).plus(w.times(radius * angle.sin())))
+    }
+    ring
+}
+
+priv fn rod(mut h: rayframe.Mesh, paint: rayframe.Material, a: rayframe.Vec3, b: rayframe.Vec3,
+    radius: f32, segments: u64) {
+    let axis = unit_axis(b.minus(a))
+    let pole = if axis.y.abs() > 0.9 { v(1.0, 0.0, 0.0) } else { v(0.0, 1.0, 0.0) }
+    let u = unit_axis(axis.cross(pole))
+    let w = axis.cross(u)
+    solid(mut h, paint, circle(a, u, w, radius, segments), circle(b, u, w, radius, segments))
+}
+
+@derive(Copy)
+priv struct Lip { depth: f32, width: f32, paint: rayframe.Material }
+
+priv fn lip(depth: f32, width: f32, paint: rayframe.Material) -> Lip {
+    Lip { depth, width, paint }
+}
+
+priv fn drive(mut h: rayframe.Mesh, x: f32, y: f32, z: f32, r: f32,
+    light: rayframe.Material, segments: u64) {
+    let u = v(1.0, 0.0, 0.0)
+    let w = v(0.0, 1.0, 0.0)
+    let last = circle(v(x, y, z + 1.85 * r), u, w, 0.92 * r, segments)
+    h.cap(last, iron(), false)
+    // Follow the flared skirt backwards, then turn inside the nozzle.
+    let profile: [Lip; 11] = [
+        lip(1.2, 1.0, iron()), lip(1.1, 1.07, steel()), lip(0.86, 1.07, iron()),
+        lip(0.78, 0.81, steel()), lip(0.6, 0.75, void_black()), lip(0.12, 1.0, slate()),
+        lip(0.0, 1.0, steel()), lip(0.0, 0.865, iron()), lip(0.21, 0.77, void_black()),
+        lip(0.25, 0.71, light), lip(0.31, 0.68, steel())]
+    for edge in profile {
+        let ring = circle(v(x, y, z + edge.depth * r), u, w, edge.width * r, segments)
+        h.join(ring, last, edge.paint)
+        last = move ring
+    }
+    h.cap(last, light, true)
+    h.socket(name: "drive", position: v(x, y, z), radius: r * 0.77)
+}
+
+priv fn rib(a: [f32; 5]) -> [rayframe.Vec3; 6] {
+    let x = a[0]
+    let y = a[1]
+    let z = a[2]
+    let chord = a[3]
+    let thickness = a[4]
+    [v(x, y, z - chord), v(x, y + thickness, z - chord * 0.68),
+     v(x, y + thickness * 0.56, z + chord * 0.526), v(x, y, z + chord),
+     v(x, y - thickness * 0.56, z + chord * 0.526), v(x, y - thickness, z - chord * 0.68)]
+}
+
+priv fn foil(mut h: rayframe.Mesh, paint: rayframe.Material, a: [f32; 5], b: [f32; 5]) {
+    if a[0] < b[0] { solid(mut h, paint, rib(a), rib(b)) }
+    else { solid(mut h, paint, rib(b), rib(a)) }
+}

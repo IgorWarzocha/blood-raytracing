@@ -1,0 +1,29 @@
+namespace rayframe
+
+test "interleaved mesh records fit exactly and retain named sockets" {
+    let mesh = Mesh.new()
+    let a = xyz(0.0, 0.0, 0.0)
+    let b = xyz(2.0, 0.0, 0.0)
+    let c = xyz(0.0, 3.0, 0.0)
+    let color = xyz(0.4, 0.2, 0.9)
+    mesh.proxy(a, xyz(1.0, 2.0, 3.0), color)
+    mesh.socket(name: "drive", position: c, radius: 0.25)
+    mesh.triangle(a, b, c, base: color, roughness: -5.0)
+    assert mesh.sockets()[0].name == "drive"
+    let short: [f32; 46] = [7.0; 46]
+    assert mesh.write(mut short) == 0 && short[0] == 7.0
+    let out: [f32; 47] = [0.0; 47]
+    assert mesh.write(mut out) == 47
+    assert out[0] == 1.0 && out[1] == 3.0 && out[2] == 1.0 && out[3] == 1.0
+    assert out[9] == 1.0 && out[14] == 2.0 && out[25] == 3.0
+    assert out[10] == 0.4 && out[23] == -5.0 && out[33] == -5.0
+    assert out[39] == 3.0 && out[41] == 0.2 && out[44] == 3.0 && out[46] == 0.25
+}
+
+test "degenerate triangles invalidate a model" {
+    let mesh = Mesh.new()
+    let p = xyz(1.0, 0.0, 0.0)
+    mesh.triangle(p, p, p, base: p, roughness: 0.5)
+    let out: [f32; 34] = [0.0; 34]
+    assert mesh.write(mut out) == 0
+}
