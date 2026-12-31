@@ -1,0 +1,5 @@
+.pi/
+.blood/
+*.wasm
+dist/
+node_modules/
