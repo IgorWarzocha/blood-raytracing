@@ -254,7 +254,9 @@ struct Streak {
   let span = length(delta);
   let axis = select(vec2f(1,0),delta/max(span,.001),span>.001);
   let rad = min(180.,start.w*v.up.w/(px.y*.5*(a.w+b.w)));
-  let width = max(.78,rad);
+  // Keep the Gaussian core at least half a pixel in sigma. Scale its
+  // brightness by rad/width below so distant shots still fade with size.
+  let width = max(1.15,rad);
   let corner = array<vec2f,6>(vec2f(-1,-1),vec2f(1,-1),vec2f(-1,1),
                               vec2f(-1,1),vec2f(1,-1),vec2f(1,1))[i];
   let d = corner*width*4.;

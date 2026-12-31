@@ -64,7 +64,8 @@ void main() {
   float span = length(delta);
   vec2 axis = span>.001 ? delta/span : vec2(1,0);
   float rad = min(180.,start.w*up.w/(pixel.y*(a.w+b.w)));
-  float width = max(.78,rad);
+  // Half-pixel minimum sigma keeps thin shots lit between pixel centres.
+  float width = max(1.15,rad);
   vec2 corner = vec2(gl_VertexID & 1,gl_VertexID >> 1)*2.-1.;
   vec2 d = corner*width*4.;
   vec4 p = corner.x>0. ? b : a;

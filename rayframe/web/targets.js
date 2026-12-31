@@ -22,7 +22,7 @@ export function targets(device, pipes, screen, size, params, sampler) {
     return buffer
   })
   const bind = (pipe, ...inputs) => group(device,pipe.getBindGroupLayout(0),[sampler,...inputs])
-  const down = bind(pipes.downsample,color)
+  const down = group(device,pipes.downsample.getBindGroupLayout(0),[null,color])
   const x = bind(pipes.blur,halo,null,null,null,{buffer:axes[0]})
   const y = bind(pipes.blur,scratch,null,null,null,{buffer:axes[1]})
   const resolve = history.map(prev => bind(pipes.resolve,color,velocity,prev,halo,{buffer:params}))

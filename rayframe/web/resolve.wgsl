@@ -14,19 +14,28 @@ struct Quad { @builtin(position) clip: vec4f, @location(0) uv: vec2f }
 fn readScene(uv: vec2f) -> vec4f { return textureSampleLevel(scene,linear,uv,0.); }
 
 @fragment fn downsample(s: Quad) -> @location(0) vec4f {
-  let d = 1./vec2f(textureDimensions(scene));
-  let a = readScene(s.uv+d).rgb+readScene(s.uv-d).rgb;
-  let b = readScene(s.uv+vec2f(d.x,-d.y)).rgb+readScene(s.uv+vec2f(-d.x,d.y)).rgb;
-  let c = (a+b)*.25;
-  return vec4f(min(vec3f(16),c*smoothstep(.55,1.9,max(c.x,max(c.y,c.z)))),1);
+  // Extract highlights before averaging so a thin laser crossing a block
+  // boundary doesn't drop below the threshold on both sides.
+  let origin = vec2i(s.clip.xy)*4;
+  let last = vec2i(textureDimensions(scene))-1;
+  var sum = vec3f(0);
+  for (var y=0; y<4; y++) {
+    for (var x=0; x<4; x++) {
+      let c = textureLoad(scene,min(origin+vec2i(x,y),last),0).rgb;
+      sum += min(vec3f(16),c*smoothstep(.55,1.9,max(c.x,max(c.y,c.z))));
+    }
+  }
+  return vec4f(sum/16.,1);
 }
 
+// Radius 8, sigma 2.7. Each linear sample covers two consecutive texels.
 @fragment fn blur(s: Quad) -> @location(0) vec4f {
   let x = params.xy;
-  let a = readScene(s.uv+x*1.45)+readScene(s.uv-x*1.45);
-  let b = readScene(s.uv+x*3.35)+readScene(s.uv-x*3.35);
-  let c = readScene(s.uv+x*6.4)+readScene(s.uv-x*6.4);
-  return .20*readScene(s.uv)+a*.215+b*.13+c*.055;
+  let a = readScene(s.uv+x*1.44874)+readScene(s.uv-x*1.44874);
+  let b = readScene(s.uv+x*3.38223)+readScene(s.uv-x*3.38223);
+  let c = readScene(s.uv+x*5.31985)+readScene(s.uv-x*5.31985);
+  let d = readScene(s.uv+x*7.26332)+readScene(s.uv-x*7.26332);
+  return .147985*readScene(s.uv)+a*.250654+b*.129213+c*.039169+d*.006972;
 }
 
 struct Result { @location(0) image: vec4f, @location(1) history: vec4f }
@@ -53,7 +62,9 @@ struct Result { @location(0) image: vec4f, @location(1) history: vec4f }
   let w = select(0.,params.z*clamp(.84-travel*.022,.16,.84),valid);
   let stable = mix(c.rgb,local,w);
   let sharp = clamp(stable+(stable-(a+b+e+f)*.25)*params.w,lo,hi);
-  let bloom = textureSampleLevel(halo,linear,s.uv,0.).rgb;
+  // A partial 4x4 block pads the halo, not the scene.
+  let haloUV = uv*dim/(4.*vec2f(textureDimensions(halo)));
+  let bloom = textureSampleLevel(halo,linear,haloUV,0.).rgb;
   let rgb = sharp+bloom*.64;
   let q = s.uv*2.-1.;
   let gain = 1.-.12*dot(q,q);
