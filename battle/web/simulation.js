@@ -1,12 +1,12 @@
 import {loadModels, frameSource, pick, capacity, screenRay} from '../../rayframe/web/index.js'
 import {dress} from './effects.js'
 
-const stateLength = 65536
+const stateLength = 262144
 
 export async function battle(bytes, fleet = 256) {
   const {instance:{exports:e}} = await WebAssembly.instantiate(bytes)
   e.__wasm_call_ctors?.()
-  const models = loadModels(e,e.battle_model,54)
+  const models = loadModels(e,e.battle_model,64)
   const frames = frameSource(e,e.battle_frame)
   const state = e.blood_alloc(stateLength*4,16) >>> 0
   if (!state) throw Error('Could not allocate simulation state')
@@ -15,7 +15,7 @@ export async function battle(bytes, fleet = 256) {
   const buffer = new Float32Array(capacity)
   let scene, shots = []
   function reset(size = fleet) {
-    if (size !== 256 && size !== 512) throw Error('Invalid fleet size')
+    if (![256,512,1024,2048].includes(size)) throw Error('Invalid fleet size')
     fleet = size
     const memory = new Float32Array(e.memory.buffer,state,stateLength)
     memory.fill(0)
@@ -37,7 +37,7 @@ export async function battle(bytes, fleet = 256) {
       if (!scene) return null
       const {packet} = scene
       const {index} = pick(models,packet,camera,aspect,x,y)
-      if (index<0 || packet[15+16*index]) return null
+      if (index<0 || index>=scene.modules || packet[15+16*index]) return null
       const pilot = status(index)
       if (!pilot || pilot.mode<0) return null
       const i = 4+16*pilot.core
@@ -47,7 +47,8 @@ export async function battle(bytes, fleet = 256) {
     step(time) {
       const frame = frames.read(time,state,stateLength)
       shots = shots.filter(s => time-s.time < .14)
-      scene = dress(frame,models,time,buffer,shots)
+      scene = dress(frame,models,time,buffer,shots,new Float32Array(e.memory.buffer,state,stateLength))
+      scene.modules = fleet*3+18
       return scene
     },
     fire(camera,aspect,x,y) {
@@ -60,8 +61,8 @@ export async function battle(bytes, fleet = 256) {
       // A paused clock never ages tracers. Keep only the last shot at that instant.
       if (shots.at(-1)?.time === time) shots.pop()
       if (shots.length >= 12) shots.shift()
-      shots.push({time,muzzle,point})
-      if (index<0) return false
+      shots.push({time,muzzle,point,terrain:index>=scene.modules})
+      if (index<0 || index>=scene.modules) return false
       return !!e.battle_hit(time,index,...point,...direction,state,stateLength)
     },
     destroy() {

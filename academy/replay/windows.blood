@@ -20,7 +20,7 @@ priv fn measure(branch: [f32], core: u64, opponents: [Track], t: f32, mut result
     }
 }
 
-priv fn compare(mut state: [f32; 65536], step: u64, mut learned: Windows, mut nearest: Windows) -> u64 {
+priv fn compare(mut state: [f32; 262144], step: u64, mut learned: Windows, mut nearest: Windows) -> u64 {
     let t = step.to_f32() * 0.125
     advance(mut state, t - 0.125)
     // Capture the baseline before the watch acts. Take actual orders
@@ -29,8 +29,8 @@ priv fn compare(mut state: [f32; 65536], step: u64, mut learned: Windows, mut ne
     before_orders(mut baseline, t)
     advance(mut state, t)
     let orders = state
-    let tracks = [blank_track(); 512]
-    let pressure: [u64; 1554] = [0; 1554]
+    let tracks = [blank_track(); 2048]
+    let pressure: [u64; 6162] = [0; 6162]
     let count = radar(baseline, t, mut tracks, mut pressure)
     let actors = Vec.new<u64>()
     for i in 0..count {
@@ -38,14 +38,15 @@ priv fn compare(mut state: [f32; 65536], step: u64, mut learned: Windows, mut ne
         if orders[slot(me.core) + BURN] != t { continue }
         let view = scan(tracks[0..count], i)
         if view.nearby[0] == NO_TARGET { continue }
-        commit_order(mut baseline, me, tracks[view.nearby[0]], t, PRESS, view.avoid)
+        let avoid = view.avoid.plus(rayframe.read3(baseline, slot(me.core) + DODGE))
+        commit_order(mut baseline, me, tracks[view.nearby[0]], t, PRESS, avoid)
         actors.push(me.core)
     }
     let samples: u64 = 0
     for k in 1..=2 {
         let future = t + k.to_f32() * 0.25
         advance(mut state, future)
-        let locks: [u64; 1554] = [0; 1554]
+        let locks: [u64; 6162] = [0; 6162]
         let alive = radar(state, future, mut tracks, mut locks)
         for core in actors {
             if !powered(state, core) { continue }
@@ -58,7 +59,7 @@ priv fn compare(mut state: [f32; 65536], step: u64, mut learned: Windows, mut ne
 }
 
 pub fn replay(size: u64) -> str {
-    let state: [f32; 65536] = [0.0; 65536]
+    let state: [f32; 262144] = [0.0; 262144]
     state[FLEET_MARKER] = size.to_f32()
     let learned = Windows {}
     let nearest = Windows {}

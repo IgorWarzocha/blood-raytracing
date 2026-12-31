@@ -1,7 +1,7 @@
 namespace battle
 
 test "wingmates choose different marks and lose a dead contact on their next watch" {
-    let state: [f32; 65536] = [0.0; 65536]
+    let state: [f32; 262144] = [0.0; 262144]
     advance(mut state, 0.0)
     let lead = target_of(state, 138)
     assert lead != NO_TARGET && orange_fleet(lead, state)
@@ -23,7 +23,7 @@ test "wingmates choose different marks and lose a dead contact on their next wat
 }
 
 test "an interceptor uses its surviving bank then breaks off when disarmed" {
-    let state: [f32; 65536] = [0.0; 65536]
+    let state: [f32; 262144] = [0.0; 262144]
     advance(mut state, 0.0)
     let axis = v(0.0, 1.0, 0.0)
     for bank in 0..2 {
@@ -41,7 +41,7 @@ test "an interceptor uses its surviving bank then breaks off when disarmed" {
 }
 
 test "a wounded racer breaks off a rescue instead of following its intact twin" {
-    let healthy: [f32; 65536] = [0.0; 65536]
+    let healthy: [f32; 262144] = [0.0; 262144]
     advance(mut healthy, 0.5)
     let hurt = healthy
     let wing = module_pose(hurt, 199, 0.5).point(pivot(43))
@@ -61,7 +61,7 @@ test "a wounded racer breaks off a rescue instead of following its intact twin" 
 }
 
 test "all pilots steer independently without moving a hull when an order changes" {
-    let state: [f32; 65536] = [0.0; 65536]
+    let state: [f32; 262144] = [0.0; 262144]
     state[FLEET_MARKER] = 512.0
     advance(mut state, 0.875)
     let before = state
@@ -92,7 +92,7 @@ test "all pilots steer independently without moving a hull when an order changes
 }
 
 test "a launched bolt survives its gun but misses a target that changes course" {
-    let hit: [f32; 65536] = [0.0; 65536]
+    let hit: [f32; 262144] = [0.0; 262144]
     let source: u64 = 138
     let enemy: u64 = 300
     // Remove unrelated combat. The two pilots get the same initial burns
@@ -132,7 +132,7 @@ test "a climbing reversal banks through the turn without flipping the horizon" {
 }
 
 test "bolts and climbing rockets clear their own bows even against crossing targets" {
-    let state: [f32; 65536] = [0.0; 65536]
+    let state: [f32; 262144] = [0.0; 262144]
     let rockets: u64 = 0
     let bolts: u64 = 0
     for tick in 0..81 {
@@ -159,12 +159,12 @@ test "bolts and climbing rockets clear their own bows even against crossing targ
 }
 
 test "an invalid clock or short status buffer cannot advance the simulation" {
-    let state: [f32; 65536] = [0.0; 65536]
-    let out: [f32; 65536] = [0.0; 65536]
+    let state: [f32; 262144] = [0.0; 262144]
+    let out: [f32; 262144] = [0.0; 262144]
     assert battle_frame(0.5, mut state, mut out) > 0
     let original = state
     assert battle_frame(0.1, mut state, mut out) == 0
     assert battle_frame(1000000.0, mut state, mut out) == 0
     assert battle_status(1, state, mut out[0..9]) == 0
-    for i in 0..65536 { assert state[i] == original[i] }
+    for i in 0..262144 { assert state[i] == original[i] }
 }

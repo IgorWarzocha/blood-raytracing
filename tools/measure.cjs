@@ -43,8 +43,8 @@ async function measure(browser) {
   const rays = [...new Set(measured.map(f => f.rays))]
   const fps = 1000*gaps.length / (measured.at(-1).now-measured[0].now)
   const {ships,modules} = frames[0]
-  assert.equal(ships,url.searchParams.get('fleet') === '512' ? 512 : 256)
-  assert.ok(frames.every(f => f.modules === ships*3+18))
+  assert.equal(ships,Number(url.searchParams.get('fleet')) || 256)
+  assert.ok(frames.every(f => f.modules === ships*3+18 && f.environment===72))
   console.log(JSON.stringify({backend,vendor,width,height,seconds,ships,modules,sizes,rays,
     fps:Number(fps.toFixed(1)),frameMs:summary(gaps),gpuMs:summary(readings.map(r => r.gpu)),
     sceneMs:summary(readings.map(r => r.geometry)),resolveMs:summary(readings.map(r => r.resolve)),

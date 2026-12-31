@@ -44,7 +44,7 @@ priv fn flight(core: u64, t: f32, state: [f32]) -> rayframe.Transform {
 
 @export("battle_frame")
 pub fn battle_frame(time: f32, mut state: [f32], mut out: [f32]) -> u32 {
-    if !valid_time(time, state) || out.len() < 4 + module_count(state) * 16 { return 0 }
+    if !valid_time(time, state) || out.len() < 4 + (module_count(state) + terrain_count()) * 16 { return 0 }
     advance(mut state, time)
     let frame = rayframe.Frame.new()
     for i in 0..module_count(state) {
@@ -57,6 +57,9 @@ pub fn battle_frame(time: f32, mut state: [f32], mut out: [f32]) -> u32 {
             else if powered(state, i) { .Powered }
             else { .Offline }
         frame.module(mut out, model_id(i, state), pose, power)
+    }
+    for i in 0..terrain_count() {
+        frame.instance(mut out, terrain_model(i), terrain_pose(i, time))
     }
     crossfire(mut frame, mut out, time, state)
     damage_effects(mut frame, mut out, time, state)

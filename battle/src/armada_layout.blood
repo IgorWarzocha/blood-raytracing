@@ -1,6 +1,6 @@
 namespace battle
 
-priv const FLEET_MARKER: u64 = 65535
+priv const FLEET_MARKER: u64 = 262143
 
 // Each class is stored in model order: all cores, then all copies of
 // the first outboard part, and so on. Indexes are stable until reset.
@@ -8,7 +8,8 @@ priv const FLEET_MARKER: u64 = 65535
 priv struct Tier { first: u64, model: u64, stride: u64, parts: u64 }
 
 priv fn copies(state: [f32]) -> u64 {
-    if state[FLEET_MARKER] == 512.0 { 118 } else { 54 }
+    let fleet = state[FLEET_MARKER].to_u64()
+    if fleet == 0 { 54 } else { fleet / 4 - 10 }
 }
 
 priv fn module_count(state: [f32]) -> u64 { 138 + 12 * copies(state) }

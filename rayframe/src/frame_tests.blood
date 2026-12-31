@@ -25,17 +25,17 @@ test "short slices do not receive partial records" {
 }
 
 test "packet limit applies even with extra capacity" {
-    let out: [f32; 65548] = [0.0; 65548]
+    let out: [f32; 262156] = [0.0; 262156]
     let f = Frame.new()
     let p = xyz(0.0, 1.0, 0.0)
-    for i in 0..4095 {
+    for i in 0..16383 {
         f.instance(mut out, i.to_u32(), Transform.facing(p, p, 0.0, 1.0))
     }
     f.segment(mut out, start: p, end: p, radius: 1.0, color: p, brightness: 1.0)
-    assert f.finish(mut out) == 65536
+    assert f.finish(mut out) == 262144
     f.segment(mut out, start: p, end: p, radius: 1.0, color: p, brightness: 1.0)
     assert f.finish(mut out) == 0
-    assert out[65537] == 0.0
+    assert out[262145] == 0.0
 }
 
 test "reject descending models and instances after effects" {

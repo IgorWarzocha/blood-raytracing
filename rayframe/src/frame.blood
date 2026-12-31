@@ -32,7 +32,7 @@ priv fn block(mut out: [f32], i: u64, v: Vec3, w: f32) {
 }
 
 priv fn Frame.reserve(mut f: Frame, capacity: u64, width: u64) -> bool {
-    f.valid = f.valid && f.cursor + width <= capacity && f.cursor + width <= 65536
+    f.valid = f.valid && f.cursor + width <= capacity && f.cursor + width <= 262144
     f.valid
 }
 

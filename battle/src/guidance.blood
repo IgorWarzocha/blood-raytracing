@@ -17,7 +17,7 @@ priv const WEAR: u64 = 35
 priv const PRESS: f32 = 1.0
 priv const SCREEN: f32 = 2.0
 priv const EVADE: f32 = 3.0
-priv const NO_TARGET: u64 = 1554
+priv const NO_TARGET: u64 = 6162
 
 priv fn role(i: u64) -> u64 {
     if i >= 138 || (i >= 24 && i < 66) { 0 }

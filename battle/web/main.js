@@ -7,7 +7,7 @@ const get = id => document.getElementById(id)
 const stage = get('stage')
 const query = new URLSearchParams(location.search)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-const fleet = query.get('fleet') === '512' ? 512 : 256
+const fleet = [512,1024,2048].find(n => n === Number(query.get('fleet'))) ?? 256
 const state = {paused:reduced.matches, speed:1, rig:new Camera(), rays:'auto', fleet}
 const meter = performanceMeter(state)
 const bench = query.has('benchmark')
@@ -36,7 +36,7 @@ const actions = {
   camera() { state.rig.select(state.rig.index+1); invalidate() },
   rays() { state.rays = state.rays==='auto' ? 0 : state.rays===3 ? 'auto' : state.rays+1; invalidate() },
   replay() { time = 0; sim.reset(state.fleet); state.rig.select(0); invalidate() },
-  fleet() { state.fleet = state.fleet === 512 ? 256 : 512; actions.replay() },
+  fleet() { state.fleet = state.fleet === 2048 ? 256 : state.fleet*2; actions.replay() },
   follow(x,y) {
     if (!view || stopped) return
     const pilot = sim.pilotAt(view,aspect,x,y)
@@ -108,7 +108,7 @@ function record(now) {
     return {id:p[j+3], offset:Math.hypot(p[j]-p[20],p[j+1]-p[21],p[j+2]-p[22])}
   })
   samples.frames.push({now,time,size,rays:state.renderer.rays,damage:scene.destroyed,escort,
-    pilot:sim.status(state.rig.core),ships:state.fleet,modules:p[1],effects:p[2]})
+    pilot:sim.status(state.rig.core),ships:state.fleet,modules:scene.modules,environment:p[1]-scene.modules,effects:p[2]})
 }
 
 function tick(now) {

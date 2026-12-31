@@ -44,7 +44,7 @@ export function controls(actions, state) {
     name('replay','Restart battle (R)')
     name('camera',state.rig.name+' · Switch camera (C)')
     get('camera').title += ' · Shift+click to follow a ship, or P to follow at centre'
-    name('fleet','Restart with '+(state.fleet === 512 ? 256 : 512)+' ships (B)',state.fleet === 512)
+    name('fleet','Restart with '+(state.fleet === 2048 ? 256 : state.fleet*2)+' ships (B)',state.fleet > 256)
     name('fire','Fire at centre (Enter)')
     name('rays','Switch ray tracing (T) · '+rayNames[state.rays])
     name('stats','Performance and pilots (G)',!get('meter').hidden)
@@ -107,7 +107,7 @@ export function performanceMeter(state) {
   let start = 0, frames = 0
   return {
     sample({gpu}) { times.push(gpu) },
-    update(now, canvas, size, {destroyed,packet}, sim) {
+    update(now, canvas, size, {destroyed,packet,modules}, sim) {
       frames++
       if (now-start<550 && (node.hidden || node.textContent)) return
       if (node.hidden) {
@@ -123,7 +123,7 @@ export function performanceMeter(state) {
       const rows = [backend+'  ·  '+cadence, timed ? 'GPU median  '+gpu : 'GPU timing unavailable',
         size.join('×')+' → '+canvas.width+'×'+canvas.height,
         rayNames[state.renderer.rays],
-        state.fleet+' ships · '+packet[1]+' modules',
+        state.fleet+' ships · '+modules+' modules',
         destroyed+' detached',
         ...pilotRows(packet,sim.status(state.rig.core))]
       node.textContent = rows.join('\n')

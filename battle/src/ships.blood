@@ -3,7 +3,8 @@ namespace battle
 @export("battle_model")
 pub fn battle_model(id: u32, mut out: [f32]) -> u32 {
     let hull = rayframe.Mesh.new()
-    if id >= 54 { return 0 }
+    if id >= 64 { return 0 }
+    if id >= 54 { return terrain_mesh(id, mut out) }
     if id >= 30 {
         line_ship(mut hull, id)
         return hull.write(mut out)

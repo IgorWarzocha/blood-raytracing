@@ -6,13 +6,16 @@ namespace battle
 // Scheduled failure, recoil and wear live outside the pilot's fields.
 priv fn slot(i: u64) -> u64 { i * 40 }
 
-priv const CLOCK: u64 = 62204
+priv const CLOCK: u64 = 246494
 
 priv fn valid_time(t: f32, state: [f32]) -> bool {
     if state.len() <= FLEET_MARKER || !t.is_finite() || t < 0.0 || t > 1000000.0 { return false }
     if t < state[CLOCK + 1] || t - state[CLOCK + 1] > 300.0 { return false }
-    let fleet = state[FLEET_MARKER]
-    fleet == 0.0 || fleet == 256.0 || fleet == 512.0
+    valid_fleet(state[FLEET_MARKER])
+}
+
+priv fn valid_fleet(fleet: f32) -> bool {
+    fleet == 0.0 || fleet == 256.0 || fleet == 512.0 || fleet == 1024.0 || fleet == 2048.0
 }
 
 priv fn powered(state: [f32], i: u64) -> bool {
@@ -105,6 +108,18 @@ priv fn sever(mut state: [f32], i: u64, t: f32, point: rayframe.Vec3, direction:
     let inertia = std.num.max(0.24, scale * scale * (if i == core { 4.8 } else { 1.85 }))
     let torque = arm.cross(impulse).times(1.0 / inertia).plus(radial.cross(direction).times(0.71))
     if fresh && i == core { cascade(mut state, i, t) }
+    // The flagship's aft drive feeds both outboard pods. A ruptured
+    // manifold burns through the near line first, then the far one.
+    if fresh && model_id(i, state) == 5 && powered(state, core) {
+        let port = point.minus(pose.point(pivot(1))).length()
+        let starboard = point.minus(pose.point(pivot(2))).length()
+        for pod in [core + 2, core + 4] {
+            let near = (pod == core + 2) == (port < starboard)
+            if powered(state, pod) {
+                state[slot(pod) + 27] = t + (if near { 0.19 } else { 0.38 })
+            }
+        }
+    }
     if fresh && i != core && powered(state, core) {
         kick(mut state, core, t, thrust.times(-0.19).plus(direction.times(0.17)).times(response))
     }
@@ -135,6 +150,7 @@ priv fn advance(mut state: [f32], t: f32) {
 priv fn before_orders(mut state: [f32], now: f32) {
     if now == 0.0 { opening_volley(mut state) }
     events(mut state, now)
+    obstacles(mut state, now)
     advance_rounds(mut state, now)
 }
 

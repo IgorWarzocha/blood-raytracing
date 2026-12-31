@@ -4,7 +4,7 @@ namespace battle
 // A query can select any attached module. Index 65535 requests totals only.
 @export("battle_status")
 pub fn battle_status(index: u32, state: [f32], mut out: [f32]) -> u32 {
-    if out.len() < 10 || state.len() <= FLEET_MARKER { return 0 }
+    if out.len() < 10 || state.len() <= FLEET_MARKER || !valid_fleet(state[FLEET_MARKER]) { return 0 }
     let selected = index.to_u64()
     if selected != 65535 && selected >= module_count(state) { return 0 }
     for i in 0..3 { out[i] = 0.0 }

@@ -49,12 +49,12 @@ test('changing fleet size resets damage without losing any active engines or pla
   const sim = await battle(wasm)
   t.after(() => sim.destroy())
   const original = sim.step(0).packet.slice()
-  assert.equal(original[1],786)
+  assert.equal(original[1],786+72)
   assert.ok(sim.step(120).destroyed>200)
   sim.reset(512)
   const {packet,destroyed} = sim.step(0)
   assert.equal(destroyed,0)
-  assert.equal(packet[1],1554)
+  assert.equal(packet[1],1554+72)
   let engines = 0
   for (let i=0;i<packet[1];i++) engines += sim.models[packet[7+16*i]].attachments.length
   let plumes = 0
@@ -163,7 +163,7 @@ test('swarm flights clear the solid sections of both moving titans',async t => {
         }
         for (let i=4;i<4+p[1]*16;i+=16) {
           const model = p[i+3]
-          if (model<42 || model%3 || p[i+15]) continue
+          if (model<42 || model>=54 || model%3 || p[i+15]) continue
           const x = (p[i]-p[hull])/scale
           const y = (p[i+1]-p[hull+1])/scale
           const z = (p[i+2]-p[hull+2])/scale
@@ -175,4 +175,40 @@ test('swarm flights clear the solid sections of both moving titans',async t => {
       }
     }
   }
+})
+
+test('expanded fleets keep every pilot and every terrain instance through a reset', async t => {
+  const sim = await battle(wasm)
+  t.after(() => sim.destroy())
+  for (const fleet of [1024,2048,256]) {
+    sim.reset(fleet)
+    const {packet,modules} = sim.step(0)
+    assert.equal(modules,3*fleet+18)
+    assert.equal(packet[1],modules+72)
+    assert.equal(packet[7+16*modules],54)
+    assert.equal(packet[7+16*(modules+71)],63)
+    assert.ok(packet.every(Number.isFinite))
+    const {attack,cover,evade} = sim.status()
+    assert.equal(attack+cover+evade,fleet)
+    assert.ok(sim.status(modules-1))
+    assert.equal(sim.status(modules),null)
+    assert.ok(sim.step(1).packet.every(Number.isFinite))
+  }
+})
+
+test('a rock stops the player shot with a flash, not a ship kill or pilot lock',async t => {
+  const sim = await battle(wasm)
+  t.after(() => sim.destroy())
+  const {packet,modules} = sim.step(0)
+  const camera = new Camera().update(packet,0,aspect,new Set(),0)
+  const aim = [camera,aspect,-.85,-.8]
+  const hit = pick(sim.models,packet,...aim)
+  assert.equal(hit.index,modules)
+  assert.equal(sim.pilotAt(...aim),null)
+  assert.equal(sim.fire(...aim),false)
+  const impact = sim.step(0)
+  assert.equal(impact.destroyed,0)
+  assert.equal(impact.packet.length,packet.length+24)
+  assert.deepEqual([...impact.packet.slice(-8,-5)],hit.point.map(Math.fround))
+  assert.equal(sim.step(.15).packet.at(-1)===18,false)
 })
