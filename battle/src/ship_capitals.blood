@@ -1,6 +1,6 @@
 namespace battle
 
-priv fn outriggers(mut h: rayframe.Mesh, s: f32) {
+priv fn outrigger(mut h: rayframe.Mesh, s: f32) {
     let x = 1.211 * s
     block_shape(mut h, iron(), x * 0.73, 0.0, -2.4, 0.91, 0.71, 3.22)
     plate(mut h, [
@@ -59,6 +59,8 @@ priv fn outriggers(mut h: rayframe.Mesh, s: f32) {
     }
     block_shape(mut h, iron(), 0.813 * s, 0.0, 0.494, 0.219, 0.423, 1.82)
     gallery(mut h, 0.923 * s, 0.026, 0.528, 1.744, lamp())
+    if s > 0.0 { bypass(mut h, false) }
+    flank_joint(mut h, 0.425 * s, -2.4, -s, 0.283)
 }
 
 priv fn flagship(mut h: rayframe.Mesh) {
@@ -77,6 +79,18 @@ priv fn flagship(mut h: rayframe.Mesh) {
     proxy(mut h, ivory(), 0.0, 0.0, -2.45, 0.66, 0.55, 1.114)
     proxy(mut h, iron(), 0.0, 0.0, -0.355, 0.588, 0.397, 0.949)
     proxy(mut h, ivory(), 0.0, 0.0, 1.075, 0.58, 0.404, 0.48)
+    for s in sides() {
+        radiator(mut h, s * 0.329, 0.9, -2.852, 1.116, 0.171, iron())
+        flank_joint(mut h, 0.981 * s, -2.4, s, 0.283)
+    }
+    coupling(mut h, v(0.0, 0.0, -4.35), v(0.0, 0.0, -1.0), 0.45)
+    coupling(mut h, v(0.0, 0.0, 1.58), v(0.0, 0.0, 1.0), 0.47)
+    coupling(mut h, v(0.0, 0.84, -0.94), v(0.0, 1.0, 0.0), 0.219)
+    battery(mut h, 0.0, -0.696, -0.451, steel(), -1.0)
+    salvage(mut h, false)
+}
+
+priv fn bow(mut h: rayframe.Mesh) {
     plate(mut h, [
         [1.16, 0.0, -0.01, 0.857, 0.713],
         [1.52, 0.0, 0.0, 1.072, 0.838],
@@ -93,9 +107,6 @@ priv fn flagship(mut h: rayframe.Mesh) {
     proxy(mut h, ivory(), 0.0, -0.063, 3.884, 0.657, 0.39, 0.38)
     proxy(mut h, ivory(), 0.0, -0.119, 4.574, 0.385, 0.221, 0.296)
     for s in sides() {
-        outriggers(mut h, s)
-        drive(mut h, s * 0.414, 0.0, -5.0, 0.389, ice(), 16)
-        drive(mut h, 0.0, s * 0.521, -4.862, 0.243, ice(), 16)
         gallery(mut h, s * 1.104, -0.04, 2.164, 1.39, lamp())
         radiator(mut h, s * 1.105, -0.221, 2.291, 0.822, 0.164, ivory())
         loft(mut h, ivory(), [
@@ -105,8 +116,12 @@ priv fn flagship(mut h: rayframe.Mesh) {
         rod(mut h, iron(), v(s * 0.892, 0.012, 4.079), v(s * 0.892, 0.012, 4.921), 0.041, 6)
         rod(mut h, ice(), v(s * 0.892, 0.012, 4.87), v(s * 0.892, 0.012, 4.93), 0.044, 6)
         battery(mut h, 0.0, s * 0.836, 2.263, ivory(), s)
-        radiator(mut h, s * 0.329, 0.9, -2.852, 1.116, 0.171, iron())
     }
+    field_repair(mut h, false)
+    coupling(mut h, v(0.0, 0.0, 1.15), v(0.0, 0.0, -1.0), 0.47)
+}
+
+priv fn flag_bridge(mut h: rayframe.Mesh) {
     loft(mut h, ivory(), [
         [-1.932, 0.0, 0.739, 0.41, 0.154],
         [-1.318, 0.0, 0.815, 0.45, 0.211],
@@ -122,8 +137,8 @@ priv fn flagship(mut h: rayframe.Mesh) {
         gallery(mut h, 0.435 * s, 1.0, -1.13, 0.418, ice())
         mast(mut h, 0.202 * s, 1.104, -1.206, if s > 0.0 { 0.361 } else { 0.262 }, red())
     }
-    battery(mut h, 0.0, -0.696, -0.451, steel(), -1.0)
-    salvage(mut h, false)
+    proxy(mut h, ivory(), 0.0, 0.835, -1.013, 0.303, 0.12, 0.608)
+    coupling(mut h, v(0.0, 0.565, -0.94), v(0.0, -1.0, 0.0), 0.219)
 }
 
 priv fn lance(mut h: rayframe.Mesh, s: f32) {
@@ -177,6 +192,9 @@ priv fn lance(mut h: rayframe.Mesh, s: f32) {
     rod(mut h, red(), v(s * 0.282, 0.0, 1.027), v(s * 0.454, -0.128, 3.649), 0.044, 6)
     rod(mut h, brass(), v(s * 1.181, -0.1, 3.464), v(s * 1.181, -0.1, 4.548), 0.053, 6)
     rod(mut h, red(), v(s * 1.181, -0.1, 4.482), v(s * 1.181, -0.1, 4.561), 0.058, 6)
+    if s > 0.0 { field_repair(mut h, true) }
+    coupling(mut h, v(x, 0.0, -1.0), v(0.0, 0.0, -1.0), 0.402)
+    flank_joint(mut h, 0.178 * s, -0.23, -s, 0.25)
 }
 
 priv fn bastion(mut h: rayframe.Mesh, s: f32) {
@@ -220,6 +238,9 @@ priv fn bastion(mut h: rayframe.Mesh, s: f32) {
     }
     gallery(mut h, s * 1.68, 0.0, -2.917, 2.321, red())
     gallery(mut h, s * 1.605, 0.0, -1.284, 0.82, red())
+    if s > 0.0 { bypass(mut h, true) }
+    coupling(mut h, v(0.92 * s, 0.0, -0.66), v(0.0, 0.0, 1.0), 0.402)
+    flank_joint(mut h, 0.349 * s, -2.59, -s, 0.354)
 }
 
 priv fn dreadnought_hull(mut h: rayframe.Mesh) {
@@ -236,24 +257,35 @@ priv fn dreadnought_hull(mut h: rayframe.Mesh) {
     proxy(mut h, slate(), 0.0, 0.0, -1.844, 0.61, 0.773, 0.732)
     proxy(mut h, brass(), 0.0, 0.0, -0.563, 0.622, 0.543, 0.53)
     for s in sides() {
-        lance(mut h, s)
-        bastion(mut h, s)
         drive(mut h, 0.0, s * 0.383, -4.647, 0.344, fire(), 16)
-        loft(mut h, slate(), [
-            [-2.45, 0.0, s * 0.91, 0.31, 0.139],
-            [-1.39, 0.0, s * 1.036, 0.388, 0.211],
-            [-0.49, 0.0, s * 0.999, 0.313, 0.157],
-            [0.43, 0.0, s * 0.771, 0.209, 0.091]], 0.42)
-        block_shape(mut h, iron(), 0.0, s * 1.156, -1.26, 0.81, 0.126, 0.98)
-        block_shape(mut h, brass(), 0.0, s * 1.242, -1.296, 0.784, 0.06, 0.997)
-        for t in sides() {
-            gallery(mut h, 0.377 * t, s * 1.153, -1.246, 0.908, red())
-            mast(mut h, 0.257 * t, s * 1.251, -1.461, s * 0.267, red())
-            rod(mut h, steel(), v(0.254 * t, s * 0.906, -3.4), v(0.254 * t, s * 1.106, -2.0), 0.043, 6)
-        }
-        block_shape(mut h, red(), 0.0, s * 1.156, -0.757, 0.67, 0.05, 0.034)
-        rod(mut h, iron(), v(0.0, s * 0.822, -0.288), v(0.0, s * 0.822, 1.976), 0.076, 6)
-        rod(mut h, brass(), v(0.0, s * 0.822, 1.1), v(0.0, s * 0.822, 1.569), 0.102, 6)
+        flank_joint(mut h, 0.9 * s, -2.59, s, 0.354)
+        flank_joint(mut h, 0.934 * s, -0.23, s, 0.25)
     }
+    coupling(mut h, v(0.0, 1.076, -1.28), v(0.0, 1.0, 0.0), 0.224)
+    deck(mut h, -1.0)
     salvage(mut h, true)
+}
+
+priv fn command_deck(mut h: rayframe.Mesh) {
+    deck(mut h, 1.0)
+    proxy(mut h, slate(), 0.0, 1.047, -1.219, 0.258, 0.116, 0.679)
+    coupling(mut h, v(0.0, 0.818, -1.28), v(0.0, -1.0, 0.0), 0.224)
+}
+
+priv fn deck(mut h: rayframe.Mesh, s: f32) {
+    loft(mut h, slate(), [
+        [-2.45, 0.0, s * 0.91, 0.31, 0.139],
+        [-1.39, 0.0, s * 1.036, 0.388, 0.211],
+        [-0.49, 0.0, s * 0.999, 0.313, 0.157],
+        [0.43, 0.0, s * 0.771, 0.209, 0.091]], 0.42)
+    block_shape(mut h, iron(), 0.0, s * 1.156, -1.26, 0.81, 0.126, 0.98)
+    block_shape(mut h, brass(), 0.0, s * 1.242, -1.296, 0.784, 0.06, 0.997)
+    for t in sides() {
+        gallery(mut h, 0.377 * t, s * 1.153, -1.246, 0.908, red())
+        mast(mut h, 0.257 * t, s * 1.251, -1.461, s * 0.267, red())
+        rod(mut h, steel(), v(0.254 * t, s * 0.906, -3.4), v(0.254 * t, s * 1.106, -2.0), 0.043, 6)
+    }
+    block_shape(mut h, red(), 0.0, s * 1.156, -0.757, 0.67, 0.05, 0.034)
+    rod(mut h, iron(), v(0.0, s * 0.822, -0.288), v(0.0, s * 0.822, 1.976), 0.076, 6)
+    rod(mut h, brass(), v(0.0, s * 0.822, 1.1), v(0.0, s * 0.822, 1.569), 0.102, 6)
 }

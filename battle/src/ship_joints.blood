@@ -1,0 +1,44 @@
+namespace battle
+
+// Closed, stepped pressure plugs remain on both sides of a split.
+// The inner contacts have unequal lengths so they read as torn feeds.
+priv fn coupling(mut h: rayframe.Mesh, origin: rayframe.Vec3, direction: rayframe.Vec3, radius: f32) {
+    let axis = direction.times(radius)
+    let pole = if direction.y.abs() > 0.9 { v(1.0, 0.0, 0.0) } else { v(0.0, 1.0, 0.0) }
+    let lateral = direction.cross(pole).times(radius)
+    let across = direction.cross(lateral)
+    let face = origin.plus(axis.times(0.17))
+    rod(mut h, steel(), origin.minus(axis.times(0.85)), origin, radius, 10)
+    rod(mut h, iron(), origin.minus(axis.times(0.05)), face, radius * 0.82, 10)
+    rod(mut h, void_black(), face, face.plus(axis.times(0.09)), radius * 0.54, 8)
+    for side in sides() {
+        let pin = face.plus(lateral.times(side * 0.27))
+        let reach: f32 = if side < 0.0 { 0.38 } else { 0.57 }
+        rod(mut h, brass(), pin, pin.plus(axis.times(reach)), radius * 0.14, 6)
+        let bolt = origin.plus(across.times(side * 0.68))
+        rod(mut h, steel(), bolt, bolt.plus(axis.times(0.26)), radius * 0.087, 4)
+    }
+}
+
+priv fn flank_joint(mut h: rayframe.Mesh, x: f32, z: f32, sign: f32, radius: f32) {
+    coupling(mut h, v(x, 0.0, z), v(sign, 0.0, 0.0), radius)
+}
+
+priv fn engine_cluster(mut h: rayframe.Mesh) {
+    loft(mut h, iron(), [
+        [-4.48, 0.0, 0.0, 0.71, 0.64],
+        [-4.39, 0.0, 0.0, 0.79, 0.74],
+        [-4.22, 0.0, 0.0, 0.71, 0.65]], 0.56)
+    proxy(mut h, iron(), 0.0, 0.0, -4.35, 0.51, 0.38, 0.12)
+    coupling(mut h, v(0.0, 0.0, -4.21), v(0.0, 0.0, 1.0), 0.45)
+    for s in sides() {
+        drive(mut h, s * 0.414, 0.0, -5.0, 0.389, ice(), 16)
+        drive(mut h, 0.0, s * 0.521, -4.862, 0.243, ice(), 16)
+        for t in sides() {
+            let x = s * 0.368
+            let y = t * 0.394
+            block_shape(mut h, steel(), x, y, -4.352, 0.134, 0.111, 0.33)
+            rod(mut h, brass(), v(x, y, -4.37), v(x, y, -4.071), 0.038, 6)
+        }
+    }
+}

@@ -1,44 +1,52 @@
 namespace battle
 
-priv fn check_ship(out: [f32], vertices: u64, boxes: u64, drives: u64) {
-    let size = out.len()
+priv fn check_piece(out: [f32], model: u32, vertices: u64, boxes: u64, drives: u64) {
     assert out[0] == 1.0 && out[1] == vertices.to_f32()
     assert out[2] == boxes.to_f32() && out[3] == drives.to_f32()
     for value in out { assert value.is_finite() }
-    let min_z: f32 = 5.0
-    let max_z: f32 = -5.0
+    let low = v(5.0, 5.0, 5.0)
+    let high = v(-5.0, -5.0, -5.0)
     for i in 0..vertices {
         let j = 4 + 10 * i
-        min_z = std.num.min(min_z, out[j + 2])
-        max_z = std.num.max(max_z, out[j + 2])
+        low = v(std.num.min(low.x, out[j]), std.num.min(low.y, out[j + 1]), std.num.min(low.z, out[j + 2]))
+        high = v(std.num.max(high.x, out[j]), std.num.max(high.y, out[j + 1]), std.num.max(high.z, out[j + 2]))
         let x = out[j + 3]
         let y = out[j + 4]
         let z = out[j + 5]
         assert (x * x + y * y + z * z - 1.0).abs() < 0.00001
     }
-    assert min_z == -5.0 && max_z == 5.0
+    let p = pivot(model)
+    assert low.x < p.x && p.x < high.x
+    assert low.y < p.y && p.y < high.y
+    assert low.z < p.z && p.z < high.z
+    assert low.z >= -5.0 && high.z <= 5.0
     for i in 0..drives {
-        let j = size - 4 * (drives - i)
-        assert out[j + 2] < -4.0 && out[j + 3] > 0.0
+        let j = out.len() - 4 * (drives - i)
+        assert low.x < out[j] && out[j] < high.x
+        assert low.y < out[j + 1] && out[j + 1] < high.y
+        assert low.z <= out[j + 2] && out[j + 2] < -4.0 && out[j + 3] > 0.0
     }
 }
 
-test "ship packets preserve hull detail, unit normals and aft drive sockets" {
-    let vertices: [u64; 4] = [59232, 71100, 4512, 3984]
-    let boxes: [u64; 4] = [14, 17, 7, 7]
-    let drives: [u64; 4] = [8, 8, 3, 3]
-    for id in 0..4 {
+test "detachable ship parts keep geometry, ray boxes, local pivots and their own engines" {
+    let vertices: [u64; 18] = [
+        15144, 14892, 15648, 11748, 1668, 5568,
+        14544, 13560, 14316, 16320, 17076, 2172,
+        2472, 2004, 2004, 2496, 1728, 1728]
+    let boxes: [u64; 18] = [4, 3, 3, 4, 1, 1, 3, 5, 5, 2, 2, 1, 3, 2, 2, 3, 3, 3]
+    let drives: [u64; 18] = [0, 2, 2, 0, 0, 4, 2, 0, 0, 3, 3, 0, 1, 1, 1, 1, 1, 1]
+    for id in 0..18 {
         let size = 4 + vertices[id] * 10 + boxes[id] * 9 + drives[id] * 4
         let storage: Vec<f32> = Vec.filled(size, std.f32.NAN)
         let out = storage.slice_mut(0, size)
         assert battle_model(id.to_u32(), mut out) == size.to_u32()
-        check_ship(out, vertices[id], boxes[id], drives[id])
+        check_piece(out, id.to_u32(), vertices[id], boxes[id], drives[id])
     }
 }
 
 test "bad model ids and undersized buffers return no packet" {
     let out: [f32; 4] = [9.0; 4]
-    assert battle_model(4, mut out) == 0
+    assert battle_model(18, mut out) == 0
     assert battle_model(3, mut out) == 0
     assert out[0] == 9.0
 }
