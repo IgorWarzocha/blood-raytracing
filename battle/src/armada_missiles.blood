@@ -1,0 +1,95 @@
+namespace battle
+
+// A launch persists independently of the firing ship. Every group of
+// three leaves one battery in sequence and follows separate homing arcs.
+// The escort round owns 62200..62204; the barrages use 62210..62690.
+priv const ESCORT_ROUND: u64 = 62200
+priv const ROUNDS: u64 = 120
+
+priv fn round_slot(round: u64) -> u64 { ESCORT_ROUND + 10 + 4 * round }
+
+priv fn launch_time(round: u64) -> f32 {
+    let wave = (round / 3).to_f32()
+    8.12 + wave * 3.81 + (wave * 1.9).sin() * 0.46 + (round % 3).to_f32() * 0.153
+}
+
+priv fn duration(round: u64) -> f32 {
+    1.53 + 0.18 * (round % 3).to_f32() + 0.15 * (round.to_f32() * 1.73).sin()
+}
+
+priv fn target_core(round: u64, state: [f32]) -> u64 {
+    let wave = round / 3
+    let group = wave % 4
+    let rank = wave / 4
+    // Every fifth spread includes a heavy warhead aimed at a cruiser.
+    if wave % 5 == 2 && round % 3 == 2 {
+        return 78 + group * 15 + (wave / 5 + 2) % 5
+    }
+    let n = copies(state)
+    138 + group * 3 * n + (rank * 5 + group * 7 + round % 3) % n
+}
+
+priv fn warhead(state: [f32], round: u64, u: f32) -> rayframe.Vec3 {
+    let start = rayframe.read3(state, round_slot(round) + 1)
+    let core = target_core(round, state)
+    let arrival = launch_time(round) + duration(round)
+    let target = module_pose(state, core, arrival).point(pivot(model_id(core, state)))
+    let fan = round.to_f32() * 2.39
+    let offset = v(3.4 * fan.sin(), 6.1 * fan.cos(), -5.3 + fan.sin() * 1.7)
+    start.plus(target.minus(start).times(u)).plus(offset.times(4.0 * u * (1.0 - u)))
+}
+
+priv fn launch(mut state: [f32], round: u64, born: f32) {
+    let at = round_slot(round)
+    state[at] = -1.0
+    if !powered(state, target_core(round, state)) { return }
+    let wave = round / 3
+    let opposite = (wave % 4) ^ 1
+    for offset in 0..5 {
+        let source = 78 + opposite * 15 + (wave + offset) % 5
+        if !powered(state, source) { continue }
+        let side = (round % 3).to_f32() - 1.0
+        let origin = module_pose(state, source, born).point(v(side * 0.6, 0.1, 4.8))
+        put3(mut state, at + 1, origin)
+        state[at] = 1.0
+        return
+    }
+}
+
+priv fn advance_barrages(mut state: [f32], t: f32) {
+    for round in 0..ROUNDS {
+        let at = round_slot(round)
+        if state[at] < 0.0 { continue }
+        let born = launch_time(round)
+        if born > t { break }
+        if state[at] == 0.0 { launch(mut state, round, born) }
+        let arrival = born + duration(round)
+        if state[at] != 1.0 || t < arrival { continue }
+        state[at] = -1.0
+        let core = target_core(round, state)
+        if !powered(state, core) { continue }
+        let hit = warhead(state, round, 1.0)
+        let delta = hit.minus(warhead(state, round, 0.999))
+        sever(mut state, core, arrival, hit, delta.times(1.0 / std.num.max(0.0001, delta.length())))
+    }
+}
+
+priv fn missile_trails(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
+    for round in 0..ROUNDS {
+        if state[round_slot(round)] != 1.0 || !powered(state, target_core(round, state)) { continue }
+        let u = (t - launch_time(round)) / duration(round)
+        let tip = warhead(state, round, u)
+        let color = if (round / 3) % 2 == 0 { v(1.0, 0.23, 0.055) } else { v(0.09, 0.53, 1.0) }
+        let width = std.num.clamp(tip.z * 0.0019, 0.038, 0.21)
+        f.segment(mut out, start: tip, end: tip, radius: width * 1.42, color: color, brightness: 19.0)
+        for j in 1..8 {
+            let fade = 1.0 - j.to_f32() / 8.0
+            let back = std.num.max(0.0, u - 0.017 * j.to_f32())
+            let tail = warhead(state, round, back)
+            f.segment(mut out, start: tip, end: tail, radius: width * fade,
+                color: color, brightness: 8.0 * fade)
+            tip = tail
+            if back == 0.0 { break }
+        }
+    }
+}

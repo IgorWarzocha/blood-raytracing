@@ -1,0 +1,37 @@
+namespace battle
+
+priv const FLEET_MARKER: u64 = 65535
+
+// Each class is stored in model order: all cores, then all copies of
+// the first outboard part, and so on. Indexes are stable until reset.
+@derive(Copy)
+priv struct Tier { first: u64, model: u64, stride: u64, parts: u64 }
+
+priv fn copies(state: [f32]) -> u64 {
+    if state[FLEET_MARKER] == 512.0 { 118 } else { 54 }
+}
+
+priv fn module_count(state: [f32]) -> u64 { 138 + 12 * copies(state) }
+
+priv fn tier(i: u64, state: [f32]) -> Tier {
+    if i < 24 { return Tier { first: 0, model: 0, stride: 2, parts: 6 } }
+    if i < 66 { return Tier { first: 24, model: 12, stride: 7, parts: 3 } }
+    if i < 78 { return Tier { first: 66, model: 18, stride: 1, parts: 6 } }
+    if i < 138 { return Tier { first: 78, model: 30, stride: 5, parts: 3 } }
+    Tier { first: 138, model: 42, stride: copies(state), parts: 3 }
+}
+
+priv fn model_id(i: u64, state: [f32]) -> u32 {
+    let group = tier(i, state)
+    (group.model + (i - group.first) / group.stride).to_u32()
+}
+
+priv fn parent(i: u64, state: [f32]) -> u64 {
+    let group = tier(i, state)
+    let part = ((i - group.first) / group.stride) % group.parts
+    i - part * group.stride
+}
+
+priv fn hull_scale(pose: rayframe.Transform) -> f32 {
+    pose.point(v(1.0, 0.0, 0.0)).minus(pose.point(v(0.0, 0.0, 0.0))).length()
+}

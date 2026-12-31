@@ -17,7 +17,8 @@ priv fn dreadnought(t: f32) -> rayframe.Transform {
         v(-0.9, -0.2 + drift * 0.08, -0.3), 0.16 + (t * 0.31).sin() * 0.14, 1.65)
 }
 
-priv fn flight(core: u64, t: f32) -> rayframe.Transform {
+priv fn flight(core: u64, t: f32, state: [f32]) -> rayframe.Transform {
+    if core >= 66 { return fleet_flight(core, t, copies(state)) }
     match core {
         0 => cruiser(t)
         1 => rayframe.Transform.facing(
@@ -31,15 +32,19 @@ priv fn flight(core: u64, t: f32) -> rayframe.Transform {
 
 @export("battle_frame")
 pub fn battle_frame(time: f32, mut state: [f32], mut out: [f32]) -> u32 {
-    if !valid_time(time, state) || out.len() < 1060 { return 0 }
+    if !valid_time(time, state) || out.len() < 4 + module_count(state) * 16 { return 0 }
     advance(mut state, time)
     let frame = rayframe.Frame.new()
-    for i in 0..66 {
-        let pose = module_pose(state, i, time)
+    for i in 0..module_count(state) {
+        // Every still-attached module shares the already packed core pose.
+        let core = parent(i, state)
+        let pose = if core != i && state[slot(i)] == 0.0 {
+            rayframe.Transform.restore(out, 4 + core * 16)
+        } else { module_pose(state, i, time) }
         let power: rayframe.ModuleState = if state[slot(i)] != 0.0 { .Detached }
             else if powered(state, i) { .Powered }
             else { .Offline }
-        frame.module(mut out, model_id(i), pose, power)
+        frame.module(mut out, model_id(i, state), pose, power)
     }
     crossfire(mut frame, mut out, time, state)
     damage_effects(mut frame, mut out, time, state)

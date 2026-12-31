@@ -1,0 +1,75 @@
+namespace battle
+
+test "both fleet sizes group all models without aliasing a ship" {
+    let state: [f32; 65536] = [0.0; 65536]
+    let out: [f32; 65536] = [0.0; 65536]
+    for size in 1..3 {
+        state[65535] = (size * 256).to_f32()
+        let count = battle_frame(0.0, mut state, mut out)
+        let n: u64 = if size == 1 { 54 } else { 118 }
+        let modules = 138 + 12 * n
+        assert count == 4 + 16 * modules.to_u32() + 12 * out[2].to_u32()
+        assert out[1] == modules.to_f32()
+        let ships: u64 = 0
+        for i in 0..modules {
+            let core = parent(i, state)
+            if i == core { ships += 1 }
+            assert core <= i && out[4 + i * 16] == out[4 + core * 16]
+            let model = if i < 24 { i / 2 }
+                else if i < 66 { 12 + (i - 24) / 7 }
+                else if i < 78 { 18 + i - 66 }
+                else if i < 138 { 30 + (i - 78) / 5 }
+                else { 42 + (i - 138) / n }
+            assert out[7 + i * 16] == model.to_f32()
+        }
+        assert ships == size * 256
+    }
+}
+
+test "last swarm ship and titan fail independently at maximum density" {
+    let state: [f32; 65536] = [0.0; 65536]
+    state[65535] = 512.0
+    let out: [f32; 65536] = [0.0; 65536]
+    let target = parent(1553, state)
+    let p = module_pose(state, target, 1.0).point(pivot(51))
+    assert battle_hit(1.0, target.to_u32(), p.x, p.y, p.z, 0.0, 0.0, 1.0, mut state) == 1
+    let q = module_pose(state, 72, 1.0).point(pivot(24))
+    assert battle_hit(1.0, 72, q.x, q.y, q.z, 0.0, 0.0, 1.0, mut state) == 1
+    assert battle_frame(2.0, mut state, mut out) > 0
+    assert out[19 + 16 * 1553] == 1.0 && out[19 + 16 * 1552] == 0.0
+    assert out[19 + 16 * 77] == 1.0 && out[19 + 16 * 78] == 0.0
+    assert state[65535] == 512.0 && powered(state, 66)
+}
+
+test "a crowded instant of simultaneous failures leaves room for exhaust" {
+    let state: [f32; 65536] = [0.0; 65536]
+    state[65535] = 512.0
+    let out: [f32; 65536] = [0.0; 65536]
+    for i in 0..module_count(state) {
+        if parent(i, state) == i {
+            let center = module_pose(state, i, 0.0).point(pivot(model_id(i, state)))
+            sever(mut state, i, 0.0, center, v(0.0, 0.0, 1.0))
+        }
+    }
+    let count = battle_frame(0.23, mut state, mut out)
+    assert count > 0 && count + 12 * 1700 <= 65536
+    assert out[2] <= 1350.0 && out[2] > 1000.0
+    for word in out { assert word.is_finite() }
+}
+
+test "barrages persist across skipped frames and spare all four flagships" {
+    let direct: [f32; 65536] = [0.0; 65536]
+    let stepped: [f32; 65536] = [0.0; 65536]
+    advance(mut stepped, 9.1)
+    for i in 66..module_count(stepped) { assert powered(stepped, i) }
+    for step in 10..121 { advance(mut stepped, step.to_f32()) }
+    advance(mut direct, 120.0)
+    let lost: u64 = 0
+    for i in 0..module_count(direct) {
+        if parent(i, direct) == i && !powered(direct, i) { lost += 1 }
+    }
+    assert lost > 50 && lost < 110
+    assert powered(direct, 0) && powered(direct, 12)
+    assert powered(direct, 66) && powered(direct, 72)
+    for i in 0..65536 { assert direct[i] == stepped[i] }
+}

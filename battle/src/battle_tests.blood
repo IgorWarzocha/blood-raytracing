@@ -1,23 +1,23 @@
 namespace battle
 
-test "battle groups 66 modules and preserves opening poses" {
-    let state: [f32; 8192] = [0.0; 8192]
-    let out: [f32; 4096] = [0.0; 4096]
+test "battle groups the default fleet and preserves opening poses" {
+    let state: [f32; 65536] = [0.0; 65536]
+    let out: [f32; 65536] = [0.0; 65536]
     let count = battle_frame(0.0, mut state, mut out)
-    assert out[0] == 1.0 && out[1] == 66.0 && out[2] > 0.0
-    assert count == 1060 + 12 * out[2].to_u32()
+    assert out[0] == 1.0 && out[1] == 786.0 && out[2] > 0.0
+    assert count == 12580 + 12 * out[2].to_u32()
     assert out[4] == -5.2 && out[196] == 9.8
     for i in 0..66 {
         let model = if i < 24 { i / 2 } else { 12 + (i - 24) / 7 }
         assert out[7 + i * 16] == model.to_f32()
         assert out[15 + i * 16] == 0.0
-        assert out[4 + i * 16] == out[4 + parent(i) * 16]
+        assert out[4 + i * 16] == out[4 + parent(i, state) * 16]
     }
 }
 
 test "drive separates continuously, cuts power and takes further impulses" {
-    let state: [f32; 8192] = [0.0; 8192]
-    let out: [f32; 4096] = [0.0; 4096]
+    let state: [f32; 65536] = [0.0; 65536]
+    let out: [f32; 65536] = [0.0; 65536]
     let initial = module_pose(state, 10, 1.0)
     let drive = pivot(5)
     let hit = initial.point(drive).plus(v(0.3, 0.2, 0.0))
@@ -37,8 +37,8 @@ test "drive separates continuously, cuts power and takes further impulses" {
 }
 
 test "core failure cuts the ship bus then releases attached pieces in sequence" {
-    let state: [f32; 8192] = [0.0; 8192]
-    let out: [f32; 4096] = [0.0; 4096]
+    let state: [f32; 65536] = [0.0; 65536]
+    let out: [f32; 65536] = [0.0; 65536]
     assert battle_hit(0.0, 0, -5.2, -1.9, 15.25, 0.0, 0.0, 1.0, mut state) == 1
     assert battle_frame(0.15, mut state, mut out) > 0
     assert out[15] == 1.0 && out[47] == 1.0 && out[175] == 1.0
@@ -51,7 +51,7 @@ test "core failure cuts the ship bus then releases attached pieces in sequence" 
 }
 
 test "a severed fighter wing inherits tangential velocity" {
-    let state: [f32; 8192] = [0.0; 8192]
+    let state: [f32; 65536] = [0.0; 65536]
     let local = pivot(14)
     let hit = module_pose(state, 44, 0.5).point(local)
     assert battle_hit(0.5, 44, hit.x, hit.y, hit.z, 0.0, 1.0, 0.0, mut state) == 1
@@ -61,9 +61,9 @@ test "a severed fighter wing inherits tangential velocity" {
 }
 
 test "torpedo failure is independent of frame cadence" {
-    let direct: [f32; 8192] = [0.0; 8192]
-    let stepped: [f32; 8192] = [0.0; 8192]
-    let out: [f32; 4096] = [0.0; 4096]
+    let direct: [f32; 65536] = [0.0; 65536]
+    let stepped: [f32; 65536] = [0.0; 65536]
+    let out: [f32; 65536] = [0.0; 65536]
     assert battle_frame(8.3, mut stepped, mut out) > 0
     assert powered(stepped, 1)
     assert battle_frame(8.4, mut stepped, mut out) > 0
@@ -72,7 +72,7 @@ test "torpedo failure is independent of frame cadence" {
     assert battle_frame(8.7, mut stepped, mut out) > 0
     assert battle_frame(9.1, mut stepped, mut out) > 0
     assert battle_frame(9.1, mut direct, mut out) > 0
-    for i in 0..8192 { assert stepped[i] == direct[i] }
+    for i in 0..65536 { assert stepped[i] == direct[i] }
     for i in 0..66 {
         let broken = i < 12 && i % 2 == 1
         assert (direct[slot(i)] != 0.0) == broken
@@ -81,24 +81,26 @@ test "torpedo failure is independent of frame cadence" {
 }
 
 test "invalid input and insufficient space fail without an impact" {
-    let state: [f32; 8192] = [0.0; 8192]
+    let state: [f32; 65536] = [0.0; 65536]
     let short: [f32; 1059] = [0.0; 1059]
-    let out: [f32; 4096] = [0.0; 4096]
+    let out: [f32; 65536] = [0.0; 65536]
     assert battle_frame(std.f32.INFINITY, mut state, mut out) == 0
     assert battle_frame(1.0, mut state, mut short) == 0
     assert battle_frame(1.0, mut short, mut out) == 0
-    assert battle_hit(1.0, 66, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, mut state) == 0
+    assert battle_hit(1.0, 786, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, mut state) == 0
     assert battle_hit(1.0, 0, std.f32.NAN, 0.0, 0.0, 1.0, 0.0, 0.0, mut state) == 0
     assert battle_hit(1.0, 0, -5.2, -1.9, 15.25, 0.0, 0.0, 0.0, mut state) == 0
     assert battle_hit(1.0, 0, -5.2, -1.9, 15.25, 0.0, 0.0, 1.0, mut short) == 0
     for n in state { assert n == 0.0 }
+    state[65535] = 400.0
+    assert battle_frame(1.0, mut state, mut out) == 0
 }
 
 test "knocking out the launcher stops a future shot, not a torpedo in flight" {
-    let early: [f32; 8192] = [0.0; 8192]
-    let late: [f32; 8192] = [0.0; 8192]
-    let out: [f32; 4096] = [0.0; 4096]
-    let p = flight(13, 6.0).point(pivot(8))
+    let early: [f32; 65536] = [0.0; 65536]
+    let late: [f32; 65536] = [0.0; 65536]
+    let out: [f32; 65536] = [0.0; 65536]
+    let p = flight(13, 6.0, early).point(pivot(8))
     assert battle_hit(6.0, 17, p.x, p.y, p.z, 0.0, 0.0, 1.0, mut early) == 1
     assert battle_hit(6.5, 17, p.x, p.y, p.z, 0.0, 0.0, 1.0, mut late) == 1
     assert battle_frame(9.0, mut early, mut out) > 0

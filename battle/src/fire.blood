@@ -68,6 +68,8 @@ priv fn crossfire(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
         }
     }
     skirmish(mut f, mut out, t, state, cyan, ember)
+    siege(mut f, mut out, t, state)
+    armada_fire(mut f, mut out, t, state, cyan, ember)
 }
 
 priv fn skirmish(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32],
@@ -89,13 +91,13 @@ priv fn skirmish(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32],
         bolt(mut f, mut out, muzzle, mark, ember, chase, 0.012)
         bolt(mut f, mut out, muzzle, mark, ember, chase - 0.17, 0.009)
     }
-    if state[3000] == 1.0 && powered(state, 1) {
+    if state[ESCORT_ROUND] == 1.0 && powered(state, 1) {
         torpedo(mut f, mut out, t, state)
     }
 }
 
 priv fn missile(state: [f32], u: f32) -> rayframe.Vec3 {
-    let origin = rayframe.read3(state, 3001)
+    let origin = rayframe.read3(state, ESCORT_ROUND + 1)
     let target = module_pose(state, 1, 8.4).point(v(0.76, 0.0, -1.4))
     let arc = v(1.4, 5.2, -7.5).times(4.0 * u * (1.0 - u))
     origin.plus(target.minus(origin).times(u)).plus(arc)
@@ -118,12 +120,23 @@ priv fn torpedo(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
 }
 
 priv fn damage_effects(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
-    for i in 0..66 {
+    // Reactor strikes take priority over secondary fragments. Each burst
+    // uses one fireball, eleven embers and six flying sparks.
+    for pass in 0..2 {
+        damage_layer(mut f, mut out, t, state, pass == 0)
+    }
+}
+
+priv fn damage_layer(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32], reactors: bool) {
+    for i in 0..module_count(state) {
+        if f.effect_count() + 18 > 1350 { return }
         let at = slot(i)
         if state[at] == 0.0 { continue }
         let age = t - state[at + 1]
-        let core = parent(i) == i
-        let size: f32 = if i >= 24 { 0.43 } else if core { 2.55 } else { 1.07 }
+        let core = parent(i, state) == i
+        if core != reactors { continue }
+        let scale = state[at + 9]
+        let size = (if core { 2.55 } else { 1.07 }) * scale
         let life = 0.58 + 0.51 * size
         if age < 0.0 || age >= life { continue }
         let p = rayframe.read3(state, at + 24)
