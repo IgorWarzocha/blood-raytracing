@@ -42,7 +42,8 @@ export function controls(actions, state) {
     get('play').innerHTML = state.paused ? '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>' : pauseIcon
     name('slow','Quarter speed (Z)',state.speed < 1)
     name('replay','Restart battle (R)')
-    name('camera',state.rig.name+' · Switch camera (C) · Shift+click a ship or press P to follow at centre')
+    name('camera',state.rig.name+' · Switch camera (C)')
+    get('camera').title += ' · Shift+click to follow a ship, or P to follow at centre'
     name('fleet','Restart with '+(state.fleet === 512 ? 256 : 512)+' ships (B)',state.fleet === 512)
     name('fire','Fire at centre (Enter)')
     name('rays','Switch ray tracing (T) · '+rayNames[state.rays])

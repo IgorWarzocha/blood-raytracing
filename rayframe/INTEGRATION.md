@@ -103,7 +103,11 @@ From the original project root, run `node tools/build.mjs` with Blood 0.0.28, No
 blood run --release tools/sky.blood | magick -size 7168x3584 -depth 8 rgb:- -quality 87 battle/web/orbit.webp
 ```
 
-The battle opens with 256 ships. Press B to restart with 512. Press C to cycle through eight cameras and G to show performance and detached modules. T cycles through the ray modes. Click any ship to fire, drag to orbit and scroll to zoom. Space pauses, Z switches to quarter speed and R restarts the current fleet.
+The battle opens with 256 ships. Press B to restart with 512. Shift+click a ship to follow its pilot, or press P to follow the ship at the centre of the screen. G shows the pilot's order, target and any ally under protection, along with fleet totals and performance. Press C to return to the wide view, then C again to cycle through the eight cameras.
+
+Click a ship to fire, drag to orbit and scroll to zoom. Space pauses, Z switches to quarter speed and R restarts the current fleet. T cycles through the ray modes on WebGPU.
+
+Low Orbit includes the trained model in the `pilot` package. Rayframe itself does not need it. Run `tools/train-pilot --replay` to compare pilot decisions with attacks on the nearest enemy. See [Retrain the Low Orbit pilots](../academy/TRAINING.md) for the training data, model and limits of the comparison.
 
 Run `blood test --release`, `blood check`, `blood lint` and, after building, `node --test tests/*.test.mjs`. With Playwright available to Node, `node tools/measure.cjs` exercises the file offline and checks that the escort's original parts separate. Set `CHROME` to a Chromium executable.
 

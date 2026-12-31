@@ -43,7 +43,7 @@ const actions = {
     if (!pilot) return ui.announce('No active ship there')
     state.rig.follow(pilot)
     ui.sync()
-    ui.announce(state.rig.name+' · C for Wide')
+    ui.announce(state.rig.name)
     invalidate()
   },
   fire(x,y) {
