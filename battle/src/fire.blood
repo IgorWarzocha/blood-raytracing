@@ -30,34 +30,115 @@ priv fn bolt(mut f: rayframe.Frame, mut out: [f32], start: rayframe.Vec3,
         radius: width, color: color, brightness: 14.0)
 }
 
-priv fn crossfire(mut f: rayframe.Frame, mut out: [f32], t: f32,
-    a: rayframe.Transform, b: rayframe.Transform,
-    ally: rayframe.Transform, enemy: rayframe.Transform) {
+priv fn crossfire(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
     let cyan = v(0.025, 0.64, 1.0)
     let ember = v(1.0, 0.08, 0.012)
     let blue = pulse(t + 0.28, 1.74)
     let red = pulse(t + 0.29, 2.17)
+    let a = module_pose(state, 0, t)
+    let b = module_pose(state, 12, t)
     let armor = b.point(v(1.35, -0.42, 1.4))
-    let deck = a.point(v(-0.5, 1.08, 1.7))
+    let deck = a.point(v(-0.5, 0.84, 1.7))
+    let bow = powered(state, 6)
+    let lance = powered(state, 16)
     for i in 0..3 {
         let n = i.to_f32()
-        bolt(mut f, mut out, a.point(v(1.0, -0.24 + n * 0.14, 3.55)), armor,
-            cyan, blue - n * 0.115, 0.034)
-        bolt(mut f, mut out, b.point(v(0.7, 0.57 - n * 0.12, 3.8)), deck,
-            ember, red - n * 0.14, 0.029)
+        if bow && lance {
+            bolt(mut f, mut out, a.point(v(1.0, -0.24 + n * 0.14, 3.55)), armor,
+                cyan, blue - n * 0.115, 0.034)
+        }
+        if lance && powered(state, 0) {
+            let target = if bow { deck } else { a.point(v(-0.4, 0.74, -0.6)) }
+            bolt(mut f, mut out, b.point(v(0.85, 0.14 - n * 0.12, 4.73)), target,
+                ember, red - n * 0.14, 0.029)
+        }
     }
-    if blue > 0.41 && blue < 1.31 { burst(mut f, mut out, armor, (blue - 0.41) / 0.9, 1.4) }
-    if red > 0.41 && red < 1.31 { burst(mut f, mut out, deck, (red - 0.41) / 0.9, 0.82) }
+    if bow && lance && blue > 0.41 && blue < 1.31 {
+        burst(mut f, mut out, armor, (blue - 0.41) / 0.9, 1.4)
+    }
+    if bow && lance && red > 0.41 && red < 1.31 {
+        burst(mut f, mut out, deck, (red - 0.41) / 0.9, 0.82)
+    }
+    if powered(state, 14) && powered(state, 0) {
+        let target = a.point(v(0.63, 0.15, -1.1))
+        let age = pulse(t + 1.43, 2.51)
+        bolt(mut f, mut out, b.point(v(-0.85, -0.21, 5.0)), target, ember, age, 0.044)
+        if age >= 0.41 && age < 0.98 {
+            burst(mut f, mut out, target, (age - 0.41) / 0.57, 0.62)
+        }
+    }
+    skirmish(mut f, mut out, t, state, cyan, ember)
+}
+
+priv fn skirmish(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32],
+    cyan: rayframe.Vec3, ember: rayframe.Vec3) {
     let flak = pulse(t + 0.22, 3.51)
     if flak < 1.25 {
         burst(mut f, mut out, v(5.4 + flak, -2.1, 16.0), flak / 1.25, 1.16)
     }
-    // Long-range fire sweeps diagonally across the gap between salvos.
-    let left = ally.point(v(0.0, 0.0, 5.0))
-    let right = enemy.point(v(0.0, 0.0, 5.0))
-    bolt(mut f, mut out, left, right, cyan, pulse(t + 0.97, 1.74), 0.043)
-    bolt(mut f, mut out, right, left, ember, pulse(t + 1.19, 2.17), 0.042)
-    let chase = pulse(t + 0.12, 1.37)
-    bolt(mut f, mut out, pursuit(t, -1.0).point(v(1.4, 0.0, 4.5)),
-        pursuit(t + 0.48, 1.0).point(v(0.0, -2.4, 1.0)), ember, chase, 0.012)
+    if powered(state, 7) && powered(state, 17) {
+        let left = module_pose(state, 1, t).point(v(0.0, 0.0, 5.0))
+        let right = module_pose(state, 13, t).point(v(0.85, -0.2, 5.0))
+        bolt(mut f, mut out, left, right, cyan, pulse(t + 0.97, 1.74), 0.043)
+        bolt(mut f, mut out, right, left, ember, pulse(t + 1.19, 2.17), 0.042)
+    }
+    if powered(state, 65) && powered(state, 30) {
+        let muzzle = module_pose(state, 51, t).point(v(3.219, -0.649, 4.93))
+        let mark = module_pose(state, 30, t + 0.48).point(v(0.0, -2.4, 1.0))
+        let chase = pulse(t + 0.12, 1.37)
+        bolt(mut f, mut out, muzzle, mark, ember, chase, 0.012)
+        bolt(mut f, mut out, muzzle, mark, ember, chase - 0.17, 0.009)
+    }
+    if state[3000] == 1.0 && powered(state, 1) {
+        torpedo(mut f, mut out, t, state)
+    }
+}
+
+priv fn missile(state: [f32], u: f32) -> rayframe.Vec3 {
+    let origin = rayframe.read3(state, 3001)
+    let target = module_pose(state, 1, 8.4).point(v(0.76, 0.0, -1.4))
+    let arc = v(1.4, 5.2, -7.5).times(4.0 * u * (1.0 - u))
+    origin.plus(target.minus(origin).times(u)).plus(arc)
+}
+
+priv fn torpedo(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
+    let u = (t - 6.3) / 2.1
+    let tail = missile(state, u)
+    f.segment(mut out, start: tail, end: tail, radius: 0.158,
+        color: v(1.0, 0.72, 0.33), brightness: 27.0)
+    for i in 1..9 {
+        let fade = 1.0 - i.to_f32() * 0.11
+        let back = std.num.max(0.0, u - i.to_f32() * 0.023)
+        let next = missile(state, back)
+        f.segment(mut out, start: tail, end: next, radius: 0.088 * fade,
+            color: v(1.0, 0.19, 0.035), brightness: 11.0 * fade * fade)
+        if back == 0.0 { break }
+        tail = next
+    }
+}
+
+priv fn damage_effects(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
+    for i in 0..66 {
+        let at = slot(i)
+        if state[at] == 0.0 { continue }
+        let age = t - state[at + 1]
+        let core = parent(i) == i
+        let size: f32 = if i >= 24 { 0.43 } else if core { 2.55 } else { 1.07 }
+        let life = 0.58 + 0.51 * size
+        if age < 0.0 || age >= life { continue }
+        let p = rayframe.read3(state, at + 24)
+        let velocity = rayframe.read3(state, at + 18)
+        let center = p.plus(velocity.times(age * 0.37))
+        burst(mut f, mut out, center, age / life, size)
+        let fade = 1.0 - age / life
+        for j in 0..6 {
+            let seed = j.to_f32() * 2.4 + i.to_f32()
+            let spray = v(seed.sin(), seed.cos(), (seed * 2.71).sin())
+            let speed = spray.times(size * (3.0 + seed.cos())).plus(velocity.times(0.48))
+            let tip = p.plus(speed.times(age))
+            let tail = tip.minus(speed.times(std.num.min(age, 0.085 * fade)))
+            f.segment(mut out, start: tip, end: tail, radius: 0.021 * size,
+                color: v(1.0, 0.42, 0.06), brightness: fade * 13.0)
+        }
+    }
 }

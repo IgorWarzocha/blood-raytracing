@@ -1,0 +1,18 @@
+namespace rayframe
+
+test "free spin around an offset pivot does not displace the centre of mass" {
+    let origin = xyz(1.0, 2.0, 3.0)
+    let initial = Transform.facing(origin, xyz(0.0, 0.0, 1.0), 0.0, 2.0)
+    let center = xyz(2.0, 0.0, 0.0)
+    let velocity = xyz(1.0, 0.5, -1.0)
+    let spin = xyz(0.0, 0.0, std.f32.PI)
+    let pose = initial.coast(center, velocity, spin, 0.5)
+    let expected = xyz(5.5, 2.25, 2.5)
+    assert pose.point(center).minus(expected).length() < 0.0001
+    let tip = pose.point(xyz(3.0, 0.0, 0.0))
+    assert tip.minus(xyz(5.5, 4.25, 2.5)).length() < 0.0001
+    let data: [f32; 16] = [0.0; 16]
+    pose.save(mut data, 0)
+    let restored = Transform.restore(data, 0)
+    assert restored.point(center).minus(expected).length() < 0.0001
+}

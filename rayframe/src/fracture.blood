@@ -1,0 +1,62 @@
+namespace rayframe
+
+pub fn Vec3.dot(a: Vec3, b: Vec3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+pub fn Vec3.length(a: Vec3) -> f32 { a.dot(a).sqrt() }
+
+priv fn rotate(a: Vec3, axis: Vec3, sine: f32, cosine: f32) -> Vec3 {
+    a.times(cosine).plus(axis.cross(a).times(sine)).plus(axis.times(axis.dot(a) * (1.0 - cosine)))
+}
+
+pub fn Transform.shifted(t: Transform, delta: Vec3) -> Transform {
+    Transform { position: t.position.plus(delta), ..t }
+}
+
+/// Rigid motion from an initial pose. Angular velocity is in world radians
+/// per second; linear velocity belongs to the local centre of mass.
+pub fn Transform.coast(t: Transform, center: Vec3, velocity: Vec3, omega: Vec3, elapsed: f32) -> Transform {
+    if elapsed == 0.0 { return t }
+    let speed = omega.length()
+    let travel = velocity.times(elapsed)
+    if speed < 0.000001 { return t.shifted(travel) }
+    let axis = omega.times(1.0 / speed)
+    let sine = (speed * elapsed).sin()
+    let cosine = (speed * elapsed).cos()
+    let turned = Transform {
+        right: rotate(t.right, axis, sine, cosine)
+        up: rotate(t.up, axis, sine, cosine)
+        forward: rotate(t.forward, axis, sine, cosine)
+        ..t
+    }
+    turned.shifted(t.point(center).minus(turned.point(center)).plus(travel))
+}
+
+/// Recover world angular velocity from samples bracketing an impact.
+pub fn Transform.spin_to(a: Transform, b: Transform, dt: f32) -> Vec3 {
+    a.right.cross(b.right).plus(a.up.cross(b.up)).plus(a.forward.cross(b.forward)).times(0.5 / dt)
+}
+
+/// Persist a pose in the same layout as an instance, without a model ID.
+pub fn Transform.save(t: Transform, mut data: [f32], at: u64) {
+    block(mut data, at, t.position, 0.0)
+    block(mut data, at + 4, t.right, t.scale)
+    block(mut data, at + 8, t.up, 0.0)
+    block(mut data, at + 12, t.forward, 0.0)
+}
+
+pub fn read3(data: [f32], at: u64) -> Vec3 {
+    xyz(data[at], data[at + 1], data[at + 2])
+}
+
+pub fn Transform.restore(data: [f32], at: u64) -> Transform {
+    Transform {
+        position: read3(data, at), right: read3(data, at + 4), scale: data[at + 7]
+        up: read3(data, at + 8), forward: read3(data, at + 12)
+    }
+}
+
+pub fn Frame.module(mut f: Frame, mut out: [f32], model: u32, pose: Transform, powered: bool) {
+    let at = f.cursor
+    f.instance(mut out, model, pose)
+    if f.valid && !powered { out[at + 11] = 1.0 }
+}
