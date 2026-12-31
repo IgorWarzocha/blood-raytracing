@@ -123,7 +123,7 @@ void main() {
     result = encode(-rough*base);
     return;
   }
-  base *= weathering();
+  base *= mix(1.,weathering(),settings.w);
   vec3 n = normalize(normal), v = normalize(eye.xyz-world);
   vec3 reflected = reflect(-v,n);
   float lambert = max(0.,dot(n,sun.xyz));
@@ -158,7 +158,7 @@ void main() {
   float radius = shape.y*(1.-.64*t*shape.z);
   vec2 sep = (dist-vec2(x,0))/radius;
   float d2 = dot(sep,sep);
-  float taper = 1.-shape.z*smoothstep(.02,1.,t);
+  float taper = 1.-max(shape.z,0.)*smoothstep(.02,1.,t);
   float gain = exp(-d2*2.6)+.09*exp(-d2*.32);
   result = encode(color*(gain*taper));
 }
