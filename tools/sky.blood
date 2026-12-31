@@ -1,0 +1,195 @@
+// blood run --release tools/sky.blood | magick -size 7168x3584 -depth 8 rgb:- -quality 87 orbit.webp
+// Append -- --small to the Blood command for a 512x256 preview.
+namespace sky
+
+@overflow(wrap)
+priv fn random(x: i64, y: i64) -> f64 {
+    let k = (x & 0xffffffff).to_u32() * 237711113 + (y & 0xffffffff).to_u32() * 374761393
+    k = (k ^ (k >> 16)) * 0x7feb352d
+    k = (k ^ (k >> 15)) * 0x846ca68b
+    (k ^ (k >> 16)).to_f64() / 4294967296.0
+}
+
+@derive(Copy)
+priv struct V { x: f64, y: f64, z: f64 }
+
+priv fn v(x: f64, y: f64, z: f64) -> V { V { x, y, z } }
+
+priv fn V.plus(a: V, b: V) -> V { v(a.x + b.x, a.y + b.y, a.z + b.z) }
+priv fn V.minus(a: V, b: V) -> V { v(a.x - b.x, a.y - b.y, a.z - b.z) }
+priv fn V.scale(a: V, f: f64) -> V { v(a.x * f, a.y * f, a.z * f) }
+priv fn V.dot(a: V, b: V) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+priv fn V.unit(a: V) -> V { a.scale(1.0 / a.dot(a).sqrt()) }
+priv fn V.mix(a: V, b: V, f: f64) -> V { a.plus(b.minus(a).scale(f)) }
+
+priv fn saturate(x: f64) -> f64 { std.num.clamp(x, 0.0, 1.0) }
+priv fn mix(a: f64, b: f64, f: f64) -> f64 { a + (b - a) * f }
+
+priv fn smooth(x: f64) -> f64 {
+    let a = saturate(x)
+    a * a * (3.0 - 2.0 * a)
+}
+
+priv fn ramp(lo: f64, hi: f64, x: f64) -> f64 { smooth((x - lo) / (hi - lo)) }
+
+priv fn noise(x: f64, y: f64) -> f64 {
+    let i = x.floor().to_i64()
+    let j = y.floor().to_i64()
+    let u = smooth(x - i.to_f64())
+    let t = smooth(y - j.to_f64())
+    mix(mix(random(i, j), random(i + 1, j), u),
+        mix(random(i, j + 1), random(i + 1, j + 1), u), t) - 0.5
+}
+
+priv fn fbm(x0: f64, y0: f64, octaves: u64, gain: f64) -> f64 {
+    let x = x0
+    let y = y0
+    let amplitude = 1.0
+    let sum = 0.0
+    for _ in 0..octaves {
+        sum += amplitude * noise(x, y)
+        let next = x * 1.813 + y * 1.086 + 21.3
+        y = y * 1.813 - x * 1.086 + 10.5
+        x = next
+        amplitude *= gain
+    }
+    sum
+}
+
+priv struct Sky { sun: V, moon: V, planet: V, edge: f64 }
+
+priv fn Sky.space(sky: Sky, d: V) -> V {
+    let moon = d.dot(sky.moon)
+    let radius = 0.046
+    if moon > 0.0 && moon * moon > 1.0 - radius * radius {
+        let distance = moon - (moon * moon - 1.0 + radius * radius).sqrt()
+        let n = d.scale(distance).minus(sky.moon).scale(1.0 / radius)
+        let rock = saturate(0.69 + fbm(n.x * 4.0, n.y * 4.0, 7, 0.55) * 0.48)
+        let light = saturate(n.dot(sky.sun)).pow(0.65)
+        return v(9.0, 14.0, 24.0).plus(v(209.0, 181.0, 146.0).scale(light * rock))
+    }
+    let x = d.x * 3.8 + d.z * 2.0
+    let y = d.y * 4.0 + d.z
+    let gas = fbm(5.0 * x, 3.0 * y, 7, 0.55)
+    let path = (d.y - 0.37 * d.x - 0.33 * d.z + gas * 0.024).abs()
+    let band = (-path * 4.3).exp()
+    let lum = saturate(0.5 + fbm(x, y, 6, 0.55) * 0.87 + 0.14 * gas).pow(2.0) * band
+    let veins = ramp(-0.32, 0.65, fbm(x * 2.0 + gas, y * 4.0, 8, 0.55))
+    let dust = v(36.0, 65.0, 89.0).mix(v(150.0, 84.0, 48.0), veins * 0.8)
+    let color = v(4.0, 6.0, 12.0).plus(v(14.0, 20.0, 32.0).scale(band)).plus(dust.scale(lum))
+    let dark = (-path * 14.0).exp() * ramp(0.1, 0.72, fbm(2.0 * x + gas * 0.4, 4.0 * y, 6, 0.55) + 0.26)
+    color.scale(1.0 - 0.69 * dark)
+}
+
+priv fn vapor(x0: f64, y0: f64) -> f64 {
+    let u = fbm(x0 * 0.77 + 51.0, y0 * 0.77, 5, 0.55)
+    let drift = fbm(x0 * 0.8, y0 * 0.8, 5, 0.55)
+    let x = x0 + u * 0.99
+    let y = y0 + drift * 0.94
+    let g = fbm(x * 2.0, y * 2.0, 6, 0.55)
+    let wisps = fbm(6.0 * x + 2.0 * g, 9.0 * y, 6, 0.58)
+    let billow = fbm(25.0 * x + 4.0 * wisps, 24.0 * y, 6, 0.63)
+    saturate(0.43 + 0.95 * g + 0.62 * wisps + 0.41 * billow + 0.27 * drift)
+}
+
+priv fn Sky.surface(sky: Sky, d: V, h: f64, dawn: f64) -> V {
+    let s = d.dot(sky.planet)
+    let p = d.scale(s - (s * s - sky.edge * sky.edge).sqrt()).minus(sky.planet)
+    let x = (p.x + 0.45 * p.z) * 42.0 + 67.0
+    let y = (p.z - 0.45 * p.x) * 42.0 + 27.0
+    let land = ramp(0.12, 0.22, fbm(x * 0.31, y * 0.31, 10, 0.55))
+    let rock = saturate(0.4 + fbm(x * 8.0, y * 8.0, 6, 0.55))
+    let light = saturate(0.38 + 1.5 * p.x + 0.66 * p.z + 0.3 * p.y)
+    let sheen = (-((d.x - 0.55 + d.y * 0.6) * 7.0).pow(2.0)).exp() * 0.5
+    let ocean = v(8.0, 34.0, 64.0).mix(v(80.0, 137.0, 166.0), sheen)
+    let ground = ocean.mix(v(38.0, 63.0, 74.0).mix(v(112.0, 106.0, 86.0), rock), land)
+    let c = vapor(x, y)
+    let shadow = vapor(x + 0.068, y - 0.035)
+    let coverage = ramp(0.29, 0.85, c)
+    let illumination = std.num.clamp(0.46 + 0.37 * c + (c - shadow) * 0.67, 0.25, 1.0)
+    let cloud = v(74.0, 99.0, 137.0).mix(v(254.0, 252.0, 246.0), illumination)
+    let albedo = ground.scale(1.0 - 0.67 * ramp(0.27, 0.84, shadow)).mix(cloud, coverage)
+    let color = v(7.0, 16.0, 35.0).plus(albedo.scale(0.20)).mix(albedo, light)
+    let roads = ramp(0.26, 0.54, fbm(x * 2.0, y * 2.0, 8, 0.55)) * land * (1.0 - coverage)
+    let sparkle = random((x * 120.0).to_i64(), (y * 120.0).to_i64()).pow(7.0)
+    let cities = v(255.0, 156.0, 50.0).scale(roads * sparkle * (1.0 - light) * 1.9)
+    let fog = 0.13 + 0.84 * (-h * 18.0).exp()
+    color.plus(cities).mix(v(22.0, 77.0, 147.0).mix(v(255.0, 177.0, 118.0), dawn), fog)
+}
+
+priv fn Sky.world(sky: Sky, d: V) -> V {
+    let h = d.dot(sky.planet) - sky.edge
+    let angle = std.num.max(0.0, 2.0 - 2.0 * d.dot(sky.sun)).sqrt()
+    let dawn = (-2.9 * angle).exp()
+    let color = if h < 0.0 { sky.space(d) } else { sky.surface(d, h, dawn) }
+    let rim = (-h.abs() * (if h > 0.0 { 61.0 } else { 185.0 })).exp()
+    let mist = (-h.abs() * (if h > 0.0 { 21.0 } else { 37.0 })).exp()
+    color = color.plus(v(0.0, 42.0, 90.0).mix(v(157.0, 68.0, 17.0), dawn).scale(mist))
+    color = color.plus(v(33.0, 117.0, 189.0).mix(v(215.0, 138.0, 69.0), dawn).scale(rim))
+    color = color.plus(v(124.0, 96.0, 66.0).scale(rim.pow(4.0)))
+    color = color.plus(v(249.0, 110.0, 42.0).scale(dawn * (0.13 + mist * 0.7) + 0.033 / (angle + 0.008)))
+    color.plus(v(255.0, 187.0, 122.0).scale((-angle * 45.0).exp() * 1.64 + ramp(0.013, 0.012, angle)))
+}
+
+priv fn direction(x: u64, y: u64, width: u64) -> V {
+    let u = ((x.to_f64() + 0.5) / width.to_f64() - 0.5) * std.f64.PI * 2.0
+    let lat = (0.5 - (y.to_f64() + 0.5) / (width / 2).to_f64()) * std.f64.PI
+    v(u.sin() * lat.cos(), lat.sin(), u.cos() * lat.cos())
+}
+
+priv fn Sky.stars(sky: Sky, mut pixels: Vec<V>, width: u64) {
+    for index in 0..105000 {
+        let i = index.to_i64()
+        let x = (random(i, 13520) * width.to_f64()).to_u64()
+        let y = ((2.0 * random(i, 21783) - 1.0).acos() / std.f64.PI * (width / 2).to_f64()).to_u64()
+        let d = direction(x, y, width)
+        if d.dot(sky.moon) > 0.99890 || d.dot(sky.planet) > sky.edge { continue }
+        let center = y * width + x
+        if pixels[center].z > 75.0 || pixels[center].x > 52.0 { continue }
+        let a = (0.26 + 1.28 * random(i, 31988).pow(8.0)) * width.to_f64() / 8192.0
+        let brightness = random(i, 9493) * 176.0 + 35.0
+        let hue = v(0.56, 0.83, 1.0).mix(v(1.0, 0.81, 0.58), random(i, 59))
+        for row in 0..9 {
+            let m = row.to_i64() - 4
+            for column in 0..9 {
+                let n = column.to_i64() - 4
+                let p = center.to_i64() + m * width.to_i64() + n
+                if p < 0 || p >= pixels.len().to_i64() { continue }
+                let glow = (-(m * m + n * n).to_f64() / (a * a * 0.49)).exp()
+                let light = hue.scale(brightness * glow * std.num.min(1.0, a * 2.0))
+                pixels[p.to_u64()] = pixels[p.to_u64()].plus(light)
+            }
+        }
+    }
+}
+
+priv fn channel(value: f64) -> u8 { std.num.clamp(value, 0.0, 255.0).to_u8() }
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let width: u64 = if args.len() > 0 && args[0] == "--small" { 512 } else { 7168 }
+        let planet = v(0.245, -1.0, 0.437).unit()
+        let sky = Sky { sun: v(0.765, 0.067, 1.0).unit(), moon: v(-0.345, 0.24, 1.0).unit(),
+            planet, edge: planet.z + 0.067 }
+        let pixels = Vec.with_capacity<V>(width * width / 2)
+        for y in 0..(width / 2) {
+            for x in 0..width {
+                pixels.push(sky.world(direction(x, y, width)))
+            }
+        }
+        sky.stars(mut pixels, width)
+        let row = std.bytes.Bytes.with_capacity(width * 3)
+        for i in 0..pixels.len() {
+            let color = pixels[i]
+            let dither = 0.5 + (random(i.to_i64(), 42) - 0.5) * 2.4
+            row.push_byte(channel(color.x + dither))
+            row.push_byte(channel(color.y + dither))
+            row.push_byte(channel(color.z + dither))
+            if (i + 1) % width == 0 {
+                std.sys.Stdio.write_out(row)?
+                row.clear()
+            }
+        }
+    }
+}
