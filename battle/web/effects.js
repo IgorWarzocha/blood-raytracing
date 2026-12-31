@@ -31,7 +31,7 @@ export function dress(packet, models, time, out, shots, state) {
     // light along their length, not just where their tail used to be.
     if (r*power < .18 || (!spot && r<.08 && power<14)) continue
     points.push({position:out.subarray(b,b+3),end:spot ? undefined : out.subarray(b+4,b+7),
-      color:out.subarray(b+8,b+11),intensity:r*power*(spot ? 2.4 : 3.6)})
+      radius:spot ? r : 0,color:out.subarray(b+8,b+11),intensity:r*power*(spot ? 2.4 : 3.6)})
   }
   let exhaustLimit = out.length - 12*shots.length
   for (const shot of shots) if (shot.terrain) exhaustLimit-=12
@@ -47,7 +47,7 @@ export function dress(packet, models, time, out, shots, state) {
         const position = ember(packet,n,state,at)
         const heat = fade*fade*(.86+.14*Math.sin(time*19+j))
         const radius = .29*scale
-        points.push({position,color:coal,intensity:12*radius*heat})
+        points.push({position,radius,color:coal,intensity:12*radius*heat})
         out.set([...position,radius,...position,-1,...coal,8*heat],i)
         i+=12
       }
@@ -79,7 +79,7 @@ export function dress(packet, models, time, out, shots, state) {
     const fade = 1-(time-born)/.14
     if (terrain && i+24<=out.length) {
       out.set([...point,.22,...point,-1,1,.64,.26,27*fade*fade],i)
-      points.push({position:point,color:[1,.64,.26],intensity:16*fade*fade})
+      points.push({position:point,radius:.22,color:[1,.64,.26],intensity:16*fade*fade})
       i+=12
     }
     points.push({position:muzzle,end:point,color:laser,intensity:2*fade*fade})

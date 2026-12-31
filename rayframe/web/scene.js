@@ -86,7 +86,7 @@ export const cross = ([a,b,c],[x,y,z]) => [b*z-c*y, c*x-a*z, a*y-b*x]
 // separate shader path. Only the four winners reach the fragment stage.
 function localLights(out,points,eye) {
   const scores = []
-  for (const {position:p,end=p,color,intensity} of points) {
+  for (const {position:p,end=p,color,intensity,radius=0} of points) {
     const x = end[0]-p[0]
     const y = end[1]-p[1]
     const z = end[2]-p[2]
@@ -101,7 +101,7 @@ function localLights(out,points,eye) {
     if (scores.length>4) scores.pop()
     const start = 48+i*12
     out.copyWithin(start+12,start,uniformFloats-12)
-    out.set([...p,intensity,...color,0,x,y,z,inv],start)
+    out.set([...p,intensity,...color,radius,x,y,z,inv],start)
   }
   return scores.length
 }

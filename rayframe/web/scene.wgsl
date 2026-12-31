@@ -93,8 +93,8 @@ fn overlaps(box: Node, origin: vec3f, inv: vec3f, t: f32) -> bool {
 }
 
 // A ray parameter stays in world units even inside a scaled instance.
-fn trace(o: vec3f, d: vec3f, anyHit: bool, fullMesh: bool) -> vec4f {
-  var nearest = 1e8;
+fn trace(o: vec3f, d: vec3f, anyHit: bool, fullMesh: bool, reach: f32) -> vec4f {
+  var nearest = reach;
   var hit = vec4f(0);
   let invD = 1./(d+vec3f(1e-10));
   let total = i32(frame.settings.x)*2-1;
@@ -204,11 +204,11 @@ fn weathering(panel: vec2f) -> f32 {
   let start = s.world+n*.004;
   var visibility = 1.;
   if (frame.settings.y > .5 && lambert > 0.) {
-    visibility = 1.-.87*trace(start,sun,true,frame.settings.y>1.5).w;
+    visibility = 1.-.87*trace(start,sun,true,frame.settings.y>1.5,1e8).w;
   }
   var bounce = environment(reflected,2.+4.*rough);
   if (frame.settings.y > .5) {
-    let hit = trace(start,reflected,false,frame.settings.y>2.5);
+    let hit = trace(start,reflected,false,frame.settings.y>2.5,1e8);
     bounce = mix(bounce,hit.rgb,hit.w);
   }
   let metal = 1.-smoothstep(.29,.67,rough);
@@ -219,6 +219,11 @@ fn weathering(panel: vec2f) -> f32 {
   let fresnel = pow(1.-ndv,4.);
   rgb += bounce*(mix(vec3f(.075),base*.65,metal)+fresnel*.66);
   rgb += vec3f(.11,.20,.32)*fresnel;
+  // Only the strongest nearby flash gets a shadow ray. Stop at its
+  // luminous shell, so solids behind the flash cannot block it.
+  var flash = vec3f(0);
+  var ray = vec4f(0);
+  var strength = .09;
   for (var i=0u; i<u32(frame.settings.z); i++) {
     let pt = frame.points[i];
     let delta = pt.pos.xyz-s.world;
@@ -226,7 +231,20 @@ fn weathering(panel: vec2f) -> f32 {
     let r2 = max(.01,dot(diff,diff));
     let l = diff*inverseSqrt(r2);
     let highlight = pow(max(0.,dot(l,reflected)),12.);
-    rgb += (base*(.2+max(dot(n,l),0.))+highlight*.7)*pt.color.rgb*pt.pos.w/(.34+r2);
+    let facing = max(dot(n,l),0.);
+    let energy = pt.pos.w/(.34+r2);
+    let contribution = (base*(.2+facing)+highlight*.7)*pt.color.rgb*energy;
+    rgb += contribution;
+    if (pt.color.w>0. && facing*energy>strength && r2<144.) {
+      strength = facing*energy;
+      flash = contribution;
+      ray = vec4f(l,sqrt(r2)-pt.color.w);
+    }
+  }
+  if (frame.settings.y>.5 && ray.w>.02) {
+    let blocked = trace(start,ray.xyz,true,false,ray.w).w;
+    let falloff = 1.-smoothstep(9.,12.,ray.w);
+    rgb -= flash*(.8*blocked*falloff*smoothstep(.09,.32,strength));
   }
   return sampleColor(rgb,depth,s.clip,s.old);
 }
