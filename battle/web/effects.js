@@ -1,23 +1,58 @@
+// The saved fracture pose and hit share world coordinates. Rotate the
+// offset into the current basis so the ember follows a tumbling fragment.
+function ember(packet,n,state,at) {
+  const x = state[at+24]-state[at+2]
+  const y = state[at+25]-state[at+3]
+  const z = state[at+26]-state[at+4]
+  const position = [packet[n],packet[n+1],packet[n+2]]
+  for (let axis=4;axis<=12;axis+=4) {
+    const a = at+2+axis
+    const offset = x*state[a]+y*state[a+1]+z*state[a+2]
+    for (let k=0;k<3;k++) position[k]+=offset*packet[n+axis+k]
+  }
+  return position
+}
+
+const coal = [1,.14,.023]
+const laser = [.31,.92,1]
+
 // Attach drive exhaust to local sockets without modifying game memory.
-export function dress(packet, models, time, out, shots) {
+export function dress(packet, models, time, out, shots, state) {
   out.set(packet)
   const count = packet[1]
   let i = packet.length
   const points = []
   let destroyed = 0
   for (let b = 4+16*count; b<packet.length; b+=12) {
-    const [x,y,z,r] = packet.subarray(b,b+4)
-    const power = packet[b+11]
-    if (r < .08) continue
-    if (x===packet[b+4] && y===packet[b+5] && z===packet[b+6]) out[b+7] = -1
-    if (power < .3) continue
-    points.push({position:[x,y,z],color:packet.subarray(b+8,b+11),intensity:r*power*1.8})
+    const r = packet[b+3], power = packet[b+11]
+    const spot = packet[b]===packet[b+4] && packet[b+1]===packet[b+5] && packet[b+2]===packet[b+6]
+    if (spot && r>=.08) out[b+7] = -1
+    // Skip dim trail segments and sparks. Thin fast rounds still cast
+    // light along their length, not just where their tail used to be.
+    if (r*power < .18 || (!spot && r<.08 && power<14)) continue
+    points.push({position:out.subarray(b,b+3),end:spot ? undefined : out.subarray(b+4,b+7),
+      color:out.subarray(b+8,b+11),intensity:r*power*(spot ? 2.4 : 3.6)})
   }
-  points.sort((a,b) => b.intensity-a.intensity)
-  const exhaustLimit = out.length - 12*shots.length
+  let exhaustLimit = out.length - 12*shots.length
+  for (const shot of shots) if (shot.terrain) exhaustLimit-=12
   for (let j=0;j<count;j++) {
     const n = 4+16*j, id = packet[n+3], scale = packet[n+7]
-    if (packet[n+15]) destroyed++
+    if (id>=54) continue
+    if (packet[n+15]) {
+      destroyed++
+      const at = j*40
+      const age = time-state[at+1]
+      const fade = 1-age/(3+2*scale)
+      if (fade>0 && i+12<=exhaustLimit) {
+        const position = ember(packet,n,state,at)
+        const heat = fade*fade*(.86+.14*Math.sin(time*19+j))
+        const radius = .29*scale
+        points.push({position,color:coal,intensity:12*radius*heat})
+        out.set([...position,radius,...position,-1,...coal,8*heat],i)
+        i+=12
+      }
+      continue
+    }
     if (packet[n+11]) continue
     const hot = id < 30 ? (id>=6 && id<12) || (id>=15 && id<18) || id>=24 : id%6>=3
     const light = id>=42 || (id>=12 && id<18)
@@ -39,10 +74,16 @@ export function dress(packet, models, time, out, shots) {
       i+=12
     }
   }
-  for (const {time:born,muzzle,point} of shots) {
+  for (const {time:born,muzzle,point,terrain} of shots) {
     if (i+12 > out.length) break
     const fade = 1-(time-born)/.14
-    out.set([...muzzle,.019,...point,0,.31,.92,1,18*fade*fade],i)
+    if (terrain && i+24<=out.length) {
+      out.set([...point,.22,...point,-1,1,.64,.26,27*fade*fade],i)
+      points.push({position:point,color:[1,.64,.26],intensity:16*fade*fade})
+      i+=12
+    }
+    points.push({position:muzzle,end:point,color:laser,intensity:2*fade*fade})
+    out.set([...muzzle,.019,...point,0,...laser,18*fade*fade],i)
     i+=12
   }
   out[2]+=(i-packet.length)/12

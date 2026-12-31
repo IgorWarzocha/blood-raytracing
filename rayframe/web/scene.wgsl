@@ -1,7 +1,7 @@
 struct View {
   eye: vec4f, right: vec4f, up: vec4f, front: vec4f,
 }
-struct Point { pos: vec4f, color: vec4f }
+struct Point { pos: vec4f, color: vec4f, extent: vec4f }
 struct Frame {
   view: View, previous: View,
   pixel: vec4f, sun: vec4f, light: vec4f, settings: vec4f,
@@ -221,7 +221,8 @@ fn weathering(panel: vec2f) -> f32 {
   rgb += vec3f(.11,.20,.32)*fresnel;
   for (var i=0u; i<u32(frame.settings.z); i++) {
     let pt = frame.points[i];
-    let diff = pt.pos.xyz-s.world;
+    let delta = pt.pos.xyz-s.world;
+    let diff = delta+pt.extent.xyz*clamp(-dot(delta,pt.extent.xyz)*pt.extent.w,0.,1.);
     let r2 = max(.01,dot(diff,diff));
     let l = diff*inverseSqrt(r2);
     let highlight = pow(max(0.,dot(l,reflected)),12.);

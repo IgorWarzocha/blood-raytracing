@@ -1,7 +1,7 @@
 // The Wasm allocation is caller-owned. Its view is borrowed until the next
 // call into Wasm, which may grow memory and detach every old view.
-export const capacity = 65536
-export const uniformFloats = 80
+export const capacity = 262144
+export const uniformFloats = 48 + 4*12
 
 export function frameSource(exports, write) {
   const bytes = capacity * 4
@@ -80,6 +80,32 @@ export const norm = v => {
 }
 export const cross = ([a,b,c],[x,y,z]) => [b*z-c*y, c*x-a*z, a*y-b*x]
 
+// Rank by apparent energy near the camera. A small distance floor
+// prevents a cockpit tracer from crowding out every large explosion.
+// Each light is a finite line; zero extent gives a point without a
+// separate shader path. Only the four winners reach the fragment stage.
+function localLights(out,points,eye) {
+  const scores = []
+  for (const {position:p,end=p,color,intensity} of points) {
+    const x = end[0]-p[0]
+    const y = end[1]-p[1]
+    const z = end[2]-p[2]
+    const inv = 1/Math.max(.000001,x*x+y*y+z*z)
+    const a = eye[0]-p[0], b = eye[1]-p[1], c = eye[2]-p[2]
+    const t = Math.max(0,Math.min(1,(x*a+y*b+z*c)*inv))
+    const score = intensity/(100+(a-t*x)**2+(b-t*y)**2+(c-t*z)**2)
+    if (scores.length===4 && score<=scores[3]) continue
+    let i = scores.length
+    while (i && score>scores[i-1]) i--
+    scores.splice(i,0,score)
+    if (scores.length>4) scores.pop()
+    const start = 48+i*12
+    out.copyWithin(start+12,start,uniformFloats-12)
+    out.set([...p,intensity,...color,0,x,y,z,inv],start)
+  }
+  return scores.length
+}
+
 export function uniforms(out, camera, width, height, jitter, count, rays, lights) {
   const {eye, direction, up = [0,1,0], fov = 0.9, near = .08, time = 0} = camera
   const f = norm(direction), r = norm(cross(up, f)), u = cross(f,r)
@@ -88,11 +114,7 @@ export function uniforms(out, camera, width, height, jitter, count, rays, lights
   out.set([...eye, near, ...r, zoom * height/width, ...u, zoom, ...f, time])
   out.set([1/width, 1/height, ...jitter], 32)
   const {sun = [.65,.65,-.38], power = 1.65, color = [1,.87,.71], ambient = .32, points = []} = lights
-  out.set([...norm(sun), power, ...color, ambient, count, rays, Math.min(points.length,4), Number(lights.panels === true)], 36)
-  for (let i=0; i<Math.min(points.length,4); i++) {
-    const {position, color, intensity} = points[i]
-    out.set([...position, intensity, ...color, 0], 48 + i*8)
-  }
+  out.set([...norm(sun), power, ...color, ambient, count, rays, localLights(out,points,eye), Number(lights.panels === true)], 36)
 }
 
 // Cut within 12 readings under sustained pressure. Recover only after a

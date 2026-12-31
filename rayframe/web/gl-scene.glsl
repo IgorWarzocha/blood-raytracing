@@ -1,4 +1,4 @@
-struct Point { vec4 pos, color; };
+struct Point { vec4 pos, color, extent; };
 layout(std140) uniform Frame {
   vec4 eye, right, up, front;
   vec4 previous[4];
@@ -139,7 +139,8 @@ void main() {
   rgb += vec3(.135,.24,.38)*fresnel;
   for (int i=0; i<int(settings.z); i++) {
     Point pt = points[i];
-    vec3 diff = pt.pos.xyz-world;
+    vec3 delta = pt.pos.xyz-world;
+    vec3 diff = delta+pt.extent.xyz*clamp(-dot(delta,pt.extent.xyz)*pt.extent.w,0.,1.);
     float r2 = max(.01,dot(diff,diff));
     vec3 l = diff*inversesqrt(r2);
     float highlight = pow(max(0.,dot(l,reflected)),12.);
