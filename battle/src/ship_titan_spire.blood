@@ -1,0 +1,113 @@
+namespace battle
+
+// Vertical blades use stations [height, lateral offset, sweep, beam,
+// chord]. Reflect both beam and height on the keel to preserve winding.
+priv fn lancet_section(s: f32, station: [f32; 5]) -> [rayframe.Vec3; 8] {
+    let ring = section(station, 0.54)
+    for i in 0..8 {
+        let p = ring[i]
+        ring[i] = v(s * p.x, s * p.z, 2.0 * station[2] - p.y)
+    }
+    ring
+}
+
+priv fn lancet(mut h: rayframe.Mesh, paint: rayframe.Material, s: f32, stations: [[f32; 5]]) {
+    let previous = lancet_section(s, stations[0])
+    h.cap(previous, paint, true)
+    for i in 1..stations.len() {
+        let ring = lancet_section(s, stations[i])
+        h.join(previous, ring, paint)
+        previous = ring
+    }
+    h.cap(previous, paint, false)
+}
+
+priv fn flying_buttress(mut h: rayframe.Mesh, s: f32, side: f32) {
+    let x = side * 0.97
+    let base = v(0.364 * side, s * 0.842, -1.662)
+    let knee = v(x, s * 2.424, -1.794)
+    let crown = v(0.219 * side, s * 3.723, -1.917)
+    rod(mut h, iron(), base, knee, 0.134, 6)
+    rod(mut h, brass(), knee, crown, 0.073, 6)
+    rod(mut h, brass(), v(side * 0.236, s * 1.127, -0.137), knee, 0.068, 6)
+    rod(mut h, iron(), v(side * 0.25, s * 3.09, -1.044), blend(base, knee, 0.37), 0.069, 5)
+    for i in 0..4 {
+        let p = blend(base, knee, 0.13 + i.to_f32() * 0.241)
+        rod(mut h, brass(), p, p.plus(v(0.0, 0.061 * s, 0.0)), 0.164, 6)
+    }
+    let limit: f32 = if side == s { 3.967 } else { 3.291 }
+    lancet(mut h, slate(), s, [
+        [1.962, side * s * 0.848, -1.719, 0.112, 0.27],
+        [2.361, side * s * 0.963, -1.792, 0.159, 0.357],
+        [limit, side * s * 0.984, -2.593, 0.021, 0.049]])
+    block_shape(mut h, brass(), x, s * 2.422, -1.798, 0.384, 0.093, 0.689)
+    block_shape(mut h, red(), x, s * 2.422, -1.442, 0.226, 0.062, 0.037)
+}
+
+// A forked blade with a dark clerestory between the trailing edge
+// and the illuminated leading edge. Cross ties remain open to space.
+priv fn spire(mut h: rayframe.Mesh, s: f32) {
+    let tip: f32 = if s > 0.0 { 5.184 } else { 4.76 }
+    lancet(mut h, iron(), s, [
+        [0.644, 0.0, 0.062, 0.533, 1.359],
+        [1.32, 0.0, 0.304, 0.442, 0.934],
+        [2.54, 0.0, -0.176, 0.309, 0.623],
+        [3.591, 0.0, -1.126, 0.226, 0.477],
+        [tip, 0.0, -2.899, 0.023, 0.089]])
+    lancet(mut h, brass(), s, [
+        [0.832, 0.0, -2.181, 0.298, 0.374],
+        [1.481, 0.0, -2.03, 0.217, 0.248],
+        [3.61, 0.0, -2.11, 0.157, 0.191],
+        [tip - 0.284, 0.0, -2.643, 0.053, 0.143]])
+    proxy(mut h, iron(), 0.0, s * 1.377, 0.26, 0.281, 0.546, 0.541)
+    proxy(mut h, iron(), 0.0, s * 2.366, -0.16, 0.214, 0.376, 0.313)
+    proxy(mut h, iron(), 0.0, s * 3.286, -0.847, 0.145, 0.217, 0.18)
+    proxy(mut h, brass(), 0.0, s * 2.368, -2.073, 0.122, 0.982, 0.118)
+    for side in sides() {
+        flying_buttress(mut h, s, side)
+        let x = 0.102 * side
+        for i in 0..4 {
+            let y = 1.063 + i.to_f32() * 0.571
+            let z = -0.516 - i.to_f32() * 0.153
+            let a = v(x, s * y, -2.067)
+            let b = v(x, s * (y + 0.583), z)
+            rod(mut h, steel(), a, b, 0.053, 5)
+            rod(mut h, brass(), v(x, b.y, a.z), v(x, a.y, z), 0.039, 5)
+            rod(mut h, red(), blend(a, b, 0.32), blend(a, b, 0.58), 0.062, 5)
+        }
+        // Black scales overlap the ribs on each face of the blade.
+        for i in 0..7 {
+            let t = i.to_f32() / 7.0
+            let y = 1.055 + t * 2.71
+            let z = 0.231 - 1.49 * t * t
+            let u = side * (0.442 - 0.237 * t)
+            let length = 1.398 - t * 0.701
+            let paint = if i == 1 || i == 5 { brass() } else { slate() }
+            lancet(mut h, paint, s, [
+                [y, u, z, 0.099, length * 0.49],
+                [y + 0.306, u - side * 0.037, z - 0.147, 0.081, length * 0.48]])
+            block_shape(mut h, void_black(), u * s, (y + 0.175) * s, z - 0.162, 0.219, 0.134, 0.437)
+            for j in 0..3 {
+                block_shape(mut h, red(), (u + side * 0.111) * s, (y + 0.175) * s,
+                    z - 0.297 + j.to_f32() * 0.132, 0.021, 0.073, 0.043)
+            }
+        }
+    }
+    // Continuous furnace with a narrow incandescent core and brass mullions.
+    for i in 0..6 {
+        let t = i.to_f32() * 0.5
+        let z = 1.471 - 0.279 * t - 0.188 * t * t
+        let next = z - 0.1865 - 0.188 * t
+        let y = 0.899 + t
+        let width = 0.236 - 0.037 * t
+        lancet(mut h, brass(), s, [
+            [y, 0.0, z - 0.215, width, 0.279],
+            [y + 0.499, 0.0, next - 0.215, width - 0.017, 0.279]])
+        lancet(mut h, red(), s, [
+            [y + 0.009, 0.0, z + 0.034, width * 0.653, 0.056],
+            [y + 0.483, 0.0, next + 0.034, width * 0.603, 0.056]])
+        rod(mut h, fire(), v(0.0, y * s, z + 0.096), v(0.0, (y + 0.48) * s, next + 0.096), 0.029, 5)
+    }
+    rod(mut h, brass(), v(0.0, s * 3.634, -1.187), v(0.0, s * tip, -2.891), 0.074, 5)
+    rod(mut h, red(), v(0.0, s * (tip - 0.077), -2.812), v(0.0, s * tip, -2.891), 0.086, 5)
+}

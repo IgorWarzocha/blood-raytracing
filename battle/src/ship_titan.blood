@@ -1,0 +1,47 @@
+namespace battle
+
+// The carrier breaks along the four expansion joints of the yard ring.
+// The cathedral sheds its crown, keel and gun aisles independently.
+priv fn titan(mut hull: rayframe.Mesh, id: u32) {
+    match id {
+        18 => yard_spine(mut hull)
+        19 => yard_quarter(mut hull, 0)
+        20 => yard_quarter(mut hull, 1)
+        21 => yard_quarter(mut hull, 2)
+        22 => yard_quarter(mut hull, 3)
+        23 => drydock(mut hull)
+        24 => nave(mut hull)
+        25 => spire(mut hull, 1.0)
+        26 => spire(mut hull, -1.0)
+        27 => gun_aisle(mut hull, -1.0)
+        28 => gun_aisle(mut hull, 1.0)
+        29 => reliquary(mut hull)
+        _ => return
+    }
+}
+
+priv fn titan_pivot(id: u32) -> rayframe.Vec3 {
+    match id {
+        18 => v(0.0, 0.0, -0.38)
+        19 => v(1.98, 1.98, -1.17)
+        20 => v(-1.98, 1.98, -1.17)
+        21 => v(-1.98, -1.98, -1.17)
+        22 => v(1.98, -1.98, -1.17)
+        23 => v(0.12, -1.28, 1.88)
+        24 => v(0.0, 0.0, 0.38)
+        25 => v(0.0, 2.59, -0.92)
+        26 => v(0.0, -2.38, -0.53)
+        27 => v(-1.36, 0.69, 0.9)
+        28 => v(1.36, -0.51, 0.48)
+        29 => v(0.0, 0.0, -3.59)
+        _ => v(0.0, 0.0, 0.0)
+    }
+}
+
+priv fn teal() -> rayframe.Material {
+    rayframe.Material { base: v(0.018, 0.93, 0.69), roughness: -4.8 }
+}
+
+priv fn oxide() -> rayframe.Material {
+    rayframe.Material { base: v(0.38, 0.102, 0.043), roughness: 0.76 }
+}

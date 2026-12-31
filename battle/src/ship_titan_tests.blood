@@ -1,0 +1,42 @@
+namespace battle
+
+test "titan modules keep ray boxes, local pivots and attached drive sockets within the fleet budget" {
+    let sockets: [u64; 12] = [3, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 5]
+    let storage: Vec<f32> = Vec.filled(160000, 0.0)
+    let out = storage.slice_mut(0, 160000)
+    for ship in 0..2 {
+        let triangles: u64 = 0
+        for piece in 0..6 {
+            let index = ship * 6 + piece
+            let id = (18 + index).to_u32()
+            let size = battle_model(id, mut out)
+            assert size > 0
+            let count = out[1].to_u64()
+            let boxes = out[2].to_u64()
+            assert count > 0 && count % 3 == 0 && boxes > 0
+            assert out[3] == sockets[index].to_f32()
+            assert size.to_u64() == 4 + count * 10 + boxes * 9 + sockets[index] * 4
+            triangles += count / 3
+            let p = titan_pivot(id)
+            let low = v(10.0, 10.0, 10.0)
+            let high = v(-10.0, -10.0, -10.0)
+            for i in 0..count {
+                let j = 4 + i * 10
+                low = v(std.num.min(low.x, out[j]), std.num.min(low.y, out[j + 1]), std.num.min(low.z, out[j + 2]))
+                high = v(std.num.max(high.x, out[j]), std.num.max(high.y, out[j + 1]), std.num.max(high.z, out[j + 2]))
+                let x = out[j + 3]
+                let y = out[j + 4]
+                let z = out[j + 5]
+                assert (x * x + y * y + z * z - 1.0).abs() < 0.00001
+            }
+            assert low.x < p.x && p.x < high.x
+            assert low.y < p.y && p.y < high.y
+            assert low.z < p.z && p.z < high.z
+            for i in 0..sockets[index] {
+                let j = 4 + count * 10 + boxes * 9 + i * 4
+                assert out[j + 2] >= low.z && out[j + 2] < -2.0 && out[j + 3] > 0.0
+            }
+        }
+        assert triangles >= 10000 && triangles <= 16000
+    }
+}

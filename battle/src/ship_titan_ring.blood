@@ -1,0 +1,117 @@
+namespace battle
+
+// Local cross-section axes are radial and aft. Their cross product
+// points along increasing angle, keeping all the annular caps outward.
+priv fn radial(angle: f32, radius: f32, z: f32) -> rayframe.Vec3 {
+    v(angle.cos() * radius, angle.sin() * radius, z)
+}
+
+priv fn rim_section(a: f32, radius: f32, z: f32, width: f32, depth: f32) -> [rayframe.Vec3; 8] {
+    let ring = section([0.0, radius, 0.0, width, depth], 0.29)
+    for i in 0..8 {
+        ring[i] = radial(a, ring[i].x, z - ring[i].y)
+    }
+    ring
+}
+
+priv fn rim_band(mut h: rayframe.Mesh, paint: rayframe.Material, a: f32, b: f32,
+    radius: f32, z: f32, width: f32, depth: f32) {
+    solid(mut h, paint, rim_section(a, radius, z, width, depth), rim_section(b, radius, z, width, depth))
+}
+
+priv fn rim_step(a: f32, r: f32, z: f32, w: f32, d: f32) -> [rayframe.Vec3; 4] {
+    [radial(a, r + w, z + d), radial(a, r + w, z - d),
+     radial(a, r - w, z - d), radial(a, r - w, z + d)]
+}
+
+priv fn rim_strip(mut h: rayframe.Mesh, paint: rayframe.Material, a: f32, b: f32,
+    radius: f32, z: f32, width: f32, depth: f32) {
+    solid(mut h, paint, rim_step(a, radius, z, width, depth), rim_step(b, radius, z, width, depth))
+}
+
+priv fn yard_bay(mut h: rayframe.Mesh, index: u64) {
+    let step: f32 = 0.19634954
+    let start = index.to_f32() * step
+    let stop = start + step
+    let mid = start + step * 0.5
+    let paint = if index % 4 == 0 { orange() } else {
+        tint(ivory(), 0.73 + (index * 7 % 5).to_f32() * 0.068)
+    }
+    let depth = 0.411 + (index * 3 % 4).to_f32() * 0.041
+    rim_band(mut h, iron(), start, stop, 3.08, -1.0, 0.338, 0.54)
+    rim_band(mut h, paint, start + 0.006, stop - 0.006, 3.31, -1.0, 0.214, depth)
+    rim_strip(mut h, oxide(), start + 0.012, start + 0.034, 3.412, -1.0, 0.129, depth + 0.009)
+    rim_strip(mut h, steel(), start + 0.004, stop - 0.004, 2.861, -1.0, 0.141, 0.586)
+    let light = if index % 5 == 1 { ice() } else { teal() }
+    for side in sides() {
+        rim_strip(mut h, light, start + 0.011, stop - 0.011, 2.771, -1.0 + side * 0.578, 0.038, 0.019)
+        rim_strip(mut h, paint, start + 0.009, stop - 0.007, 3.268, -1.0 + side * 0.54, 0.169, 0.047)
+        for i in 0..3 {
+            let a = start + 0.023 + i.to_f32() * 0.052
+            rim_strip(mut h, if i == 1 { lamp() } else { ice() }, a, a + 0.029,
+                3.056, -1.0 + side * 0.541, 0.015, 0.009)
+        }
+    }
+    if index % 4 != 2 {
+        rim_strip(mut h, iron(), mid - 0.034, mid + 0.046, 3.522, -0.926, 0.012, 0.187)
+        rim_strip(mut h, steel(), mid - 0.027, mid + 0.039, 3.534, -0.926, 0.007, 0.151)
+        for i in 0..3 {
+            let a = mid - 0.021 + i.to_f32() * 0.019
+            rim_strip(mut h, oxide(), a, a + 0.009, 3.541, -0.924, 0.007, 0.113)
+        }
+    }
+    let center = radial(mid, 3.07, -1.0)
+    proxy(mut h, paint, center.x, center.y, center.z, 0.205, 0.205, 0.451)
+    if index % 4 == 2 {
+        rim_band(mut h, slate(), start + 0.029, stop - 0.029, 3.53, -1.04, 0.135, 0.323)
+        rim_strip(mut h, orange(), mid - 0.034, mid + 0.034, 3.657, -1.04, 0.033, 0.252)
+        rod(mut h, teal(), radial(mid, 3.66, -1.04), radial(mid, 3.778, -1.04), 0.039, 6)
+    }
+}
+
+// Triangulated trusses straddle the aperture instead of filling it.
+priv fn yard_quarter(mut h: rayframe.Mesh, quadrant: u64) {
+    for i in 0..8 { yard_bay(mut h, quadrant * 8 + i) }
+    if quadrant == 0 { traffic_tower(mut h) }
+    let a = 0.78539816 + quadrant.to_f32() * 1.57079633
+    for side in sides() {
+        let foot = radial(a - side * 0.42, 0.42, -1.0 + side * 1.51)
+        let joint = radial(a + side * 0.117, 2.94, -1.0 + side * 0.34)
+        rod(mut h, ivory(), foot, joint, 0.117, 6)
+        rod(mut h, oxide(), radial(a + side * 0.31, 0.52, -1.0 - side * 0.74), joint, 0.072, 5)
+        rod(mut h, orange(), blend(foot, joint, 0.58), blend(foot, joint, 0.72), 0.134, 6)
+        rod(mut h, steel(), radial(a + side * 0.14, 2.43, -1.09), joint, 0.056, 5)
+    }
+    let p = radial(a, 3.061, -1.0)
+    let aft: f32 = if quadrant % 2 == 0 { -2.84 } else { -2.51 }
+    loft(mut h, slate(), [
+        [aft + 0.28, p.x, p.y, 0.23, 0.23],
+        [-1.65, p.x, p.y, 0.355, 0.355],
+        [-0.29, p.x, p.y, 0.325, 0.325],
+        [-0.08, p.x, p.y, 0.223, 0.223]], 0.513)
+    proxy(mut h, slate(), p.x, p.y, -1.218, 0.179, 0.179, 0.951)
+    drive(mut h, p.x, p.y, aft, 0.228, ice(), 8)
+    rod(mut h, orange(), v(p.x, p.y, -0.174), v(p.x, p.y, -0.045), 0.283, 8)
+    rod(mut h, teal(), v(p.x, p.y, -0.057), v(p.x, p.y, -0.03), 0.152, 8)
+}
+
+
+// A single traffic tower marks the starboard approach, just inside the rim.
+priv fn traffic_tower(mut h: rayframe.Mesh) {
+    let x: f32 = 2.942
+    let y: f32 = 1.011
+    loft(mut h, oxide(), [
+        [-0.744, x, y, 0.292, 0.281],
+        [0.013, x, y, 0.391, 0.234],
+        [0.401, x, y, 0.287, 0.161]], 0.432)
+    block_shape(mut h, orange(), x, y, 0.391, 0.96, 0.317, 0.444)
+    block_shape(mut h, iron(), x, y, 0.632, 0.973, 0.208, 0.091)
+    block_shape(mut h, ivory(), x, y, 0.718, 0.992, 0.257, 0.116)
+    for i in 0..9 {
+        block_shape(mut h, if i % 3 == 1 { lamp() } else { teal() },
+            x - 0.42 + i.to_f32() * 0.105, y + 0.116, 0.633, 0.062, 0.031, 0.052)
+    }
+    mast(mut h, x + 0.204, y + 0.127, 0.432, 0.56, teal())
+    mast(mut h, x - 0.107, y + 0.127, 0.432, 0.36, lamp())
+    proxy(mut h, oxide(), x, y, 0.108, 0.211, 0.123, 0.531)
+}
