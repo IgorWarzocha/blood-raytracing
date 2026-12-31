@@ -38,3 +38,26 @@ test "terrain geometry fits its collision bound and carries ray proxies but no d
         assert reach > 0.75 && reach <= 1.0001
     }
 }
+
+test "all fleet sizes launch clear of terrain and capital patrol lanes stay open" {
+    let state: [f32; 262144] = [0.0; 262144]
+    let fleets: [f32; 4] = [256.0, 512.0, 1024.0, 2048.0]
+    for fleet in fleets {
+        state[FLEET_MARKER] = fleet
+        for core in 0..module_count(state) {
+            if parent(core, state) != core { continue }
+            // Capitals and line ships share routes across fleet sizes.
+            let fixed = core < 24 || (core >= 66 && core < 138)
+            let samples: u64 = if fixed && fleet == 256.0 { 121 } else { 1 }
+            for step in 0..samples {
+                let pose = patrol(core, step.to_f32(), copies(state))
+                let p = pose.point(v(0.0, 0.0, 0.0))
+                // Allow for the full bow and wings rather than just the core.
+                let reach = 5.6 * hull_scale(pose)
+                for site in 0..terrain_count() {
+                    assert p.minus(terrain_center(site)).length() > reach + terrain_radius(site)
+                }
+            }
+        }
+    }
+}
