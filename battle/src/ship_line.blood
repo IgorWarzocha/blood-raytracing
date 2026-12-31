@@ -1,0 +1,66 @@
+namespace battle
+
+// The line fleet breaks in thirds. On the dart the two spars are vertical.
+priv fn line_ship(mut hull: rayframe.Mesh, id: u32) {
+    let s: f32 = if id % 3 == 1 { -1.0 } else { 1.0 }
+    match id {
+        30 => flight_deck(mut hull)
+        31 | 32 => flight_island(mut hull, s)
+        33 => hammer_keel(mut hull)
+        34 | 35 => missile_bank(mut hull, s)
+        36 => coil_spine(mut hull)
+        37 | 38 => collector(mut hull, s)
+        39 => manta(mut hull)
+        40 | 41 => manta_wing(mut hull, s)
+        42 => racer(mut hull)
+        43 | 44 => racing_spar(mut hull, s)
+        45 => dart(mut hull)
+        46 | 47 => scissor(mut hull, s)
+        48 => gunship(mut hull)
+        49 | 50 => gunship_pod(mut hull, s)
+        51 => drone(mut hull)
+        52 | 53 => claw(mut hull, s)
+        _ => return
+    }
+}
+
+priv fn line_pivot(id: u32) -> rayframe.Vec3 {
+    let s: f32 = if id % 3 == 1 { -1.0 } else { 1.0 }
+    match id {
+        30 => v(0.0, -0.4, 0.0)
+        31 | 32 => v(s * 2.62, 0.0, -0.45)
+        33 => v(0.0, 0.0, -0.68)
+        34 => v(-2.61, 0.46, 2.64)
+        35 => v(2.97, -0.5, 3.49)
+        36 => v(0.0, 0.0, -1.15)
+        37 | 38 => v(s * 2.49, 0.0, -1.17)
+        39 => v(0.0, 0.0, 0.61)
+        40 | 41 => v(s * 3.36, -0.13, -0.33)
+        42 => v(0.0, 0.0, 0.35)
+        43 | 44 => v(s * 1.81, -0.2, -0.71)
+        45 => v(0.0, 0.0, -0.3)
+        46 | 47 => v(s * 0.73, s * 2.63, -0.86)
+        48 => v(0.0, 0.0, -0.25)
+        49 | 50 => v(s * 2.77, -0.13, -0.81)
+        51 => v(0.0, 0.0, -1.94)
+        52 | 53 => v(s * 2.28, 0.0, 0.38)
+        _ => v(0.0, 0.0, 0.0)
+    }
+}
+
+// A square-section loft costs twelve triangles. Stations use the same
+// z, x, y, half-width, half-height order as the armoured hull profiles.
+priv fn spar(mut h: rayframe.Mesh, paint: rayframe.Material, a: [f32; 5], b: [f32; 5]) {
+    solid(mut h, paint, rectangle(a[1], a[2], a[0], a[3], a[4]),
+        rectangle(b[1], b[2], b[0], b[3], b[4]))
+}
+
+// Make the exhaust itself the aft cap; no hidden geometry behind the glow.
+priv fn jet(mut h: rayframe.Mesh, x: f32, y: f32, r: f32, light: rayframe.Material) {
+    let aft = rectangle(x, y, -5.0, r, r * 0.81)
+    let root = rectangle(x, y, -4.03, r * 1.16, r)
+    h.cap(aft, light, true)
+    h.join(aft, root, iron())
+    h.cap(root, steel(), false)
+    h.socket(name: "drive", position: v(x, y, -5.0), radius: r * 0.92)
+}

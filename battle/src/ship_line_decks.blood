@@ -1,0 +1,95 @@
+namespace battle
+
+// Recessed through-deck, lit centre dashes and a pair of catapult tracks.
+priv fn flight_deck(mut h: rayframe.Mesh) {
+    loft(mut h, ivory(), [[-4.73, 0.0, -0.48, 1.78, 0.32], [-3.3, 0.0, -0.54, 2.33, 0.49],
+        [3.58, 0.0, -0.54, 2.33, 0.49], [5.0, 0.0, -0.36, 1.82, 0.28]], 0.32)
+    block_shape(mut h, iron(), 0.0, -0.089, 0.08, 3.35, 0.23, 9.67)
+    for s in sides() {
+        block_shape(mut h, orange(), s * 1.52, 0.03, 0.08, 0.19, 0.05, 9.52)
+        block_shape(mut h, steel(), s * 0.86, 0.04, 0.08, 0.073, 0.06, 9.56)
+        for i in 0..10 {
+            let z = i.to_f32() - 4.45
+            block_shape(mut h, ice(), s * 1.29, 0.04, z, 0.083, 0.08, 0.24)
+        }
+    }
+    for i in 0..7 {
+        block_shape(mut h, lamp(), 0.0, 0.039, i.to_f32() * 1.41 - 4.2, 0.078, 0.053, 0.61)
+    }
+    proxy(mut h, ivory(), 0.0, -0.51, 0.0, 1.91, 0.35, 3.28)
+    proxy(mut h, slate(), 0.0, -0.32, 4.02, 1.43, 0.2, 0.87)
+}
+
+priv fn flight_island(mut h: rayframe.Mesh, s: f32) {
+    let x = s * 2.72
+    loft(mut h, slate(), [[-4.33, x, -0.08, 0.88, 0.88], [-1.9, x, 0.0, 1.12, 0.97],
+        [2.48, x, 0.0, 1.04, 0.79], [4.76, x * 0.92, 0.0, 0.66, 0.52]], 0.39)
+    loft(mut h, ivory(), [[-4.17, x, 0.48, 0.84, 0.47], [-2.59, x, 0.63, 1.03, 0.56],
+        [1.95, x, 0.56, 0.98, 0.46], [4.77, x * 0.92, 0.39, 0.7, 0.26]], 0.37)
+    block_shape(mut h, orange(), x, 0.12, 0.98, 2.24, 1.96, 0.81)
+    for i in 0..6 {
+        block_shape(mut h, steel(), x + s * 1.04, 0.09, i.to_f32() * 0.38 - 2.41, 0.27, 0.85, 0.19)
+    }
+    if s > 0.0 {
+        spar(mut h, ivory(), [-2.66, x, 1.33, 0.45, 0.83], [-0.87, x, 1.2, 0.37, 0.5])
+        block_shape(mut h, iron(), x, 2.04, -1.94, 1.51, 0.44, 1.68)
+        block_shape(mut h, ice(), x, 2.06, -1.92, 1.58, 0.12, 1.71)
+        rod(mut h, steel(), v(x, 2.2, -2.33), v(x, 3.16, -2.33), 0.084, 5)
+        proxy(mut h, ivory(), x, 1.7, -2.12, 0.32, 0.31, 0.46)
+    } else {
+        for i in 0..3 {
+            let z = i.to_f32() * 1.11 - 2.93
+            block_shape(mut h, steel(), x, 1.19, z, 1.1, 0.44, 0.87)
+            block_shape(mut h, orange(), x, 1.31, z, 0.27, 0.29, 0.9)
+        }
+    }
+    drive(mut h, x, -0.08, -5.0, 0.76, ice(), 8)
+    proxy(mut h, ivory(), x, 0.02, -1.04, 0.73, 0.59, 3.14)
+    proxy(mut h, ivory(), x * 0.97, 0.02, 3.22, 0.54, 0.38, 0.91)
+}
+
+priv fn hammer_keel(mut h: rayframe.Mesh) {
+    loft(mut h, slate(), [[-4.37, 0.0, 0.0, 1.38, 1.06], [-3.64, 0.0, 0.0, 1.54, 1.41],
+        [-1.52, 0.0, 0.0, 1.43, 1.28], [-0.8, 0.0, 0.0, 0.73, 0.91],
+        [3.8, 0.0, 0.0, 0.74, 0.8]], 0.42)
+    for s in sides() {
+        drive(mut h, s * 0.69, 0.0, -5.0, 0.62, fire(), 7)
+        rod(mut h, brass(), v(s * 0.86, 0.0, -2.12), v(s * 0.86, 0.0, 2.87), 0.19, 6)
+        for i in 0..4 {
+            let z = i.to_f32() * 0.76 - 1.02
+            block_shape(mut h, steel(), s * 0.73, 0.0, z, 0.42, 1.21, 0.15)
+        }
+    }
+    loft(mut h, brass(), [[2.17, 0.0, 0.0, 1.12, 1.06], [3.34, 0.0, 0.0, 1.81, 1.42],
+        [4.77, 0.0, 0.0, 1.56, 1.23]], 0.55)
+    block_shape(mut h, iron(), 0.0, 0.0, 4.72, 2.73, 0.89, 0.41)
+    block_shape(mut h, red(), 0.0, 0.0, 4.91, 2.53, 0.24, 0.18)
+    proxy(mut h, slate(), 0.0, 0.0, -2.94, 1.04, 0.81, 1.34)
+    proxy(mut h, iron(), 0.0, 0.0, 0.32, 0.54, 0.62, 1.78)
+    proxy(mut h, brass(), 0.0, 0.0, 3.59, 0.91, 0.7, 0.91)
+}
+
+// Port carries three long torpedo tubes, starboard four short, fat silos.
+priv fn missile_bank(mut h: rayframe.Mesh, s: f32) {
+    let long = s < 0.0
+    let y = -s * 0.56
+    let x = if long { -2.69 } else { 3.21 }
+    let aft: f32 = if long { -0.46 } else { 2.0 }
+    let count: u64 = if long { 3 } else { 4 }
+    block_shape(mut h, iron(), x, y, 3.44, 3.64, 2.36, 2.29)
+    block_shape(mut h, brass(), x, y, 2.92, 3.82, 2.57, 0.42)
+    for i in 0..count {
+        let u = x + (i.to_f32() - (count.to_f32() - 1.0) * 0.5) * 0.96
+        let d = aft + (i % 2).to_f32() * 0.46
+        rod(mut h, slate(), v(u, y, d), v(u, y, 4.83), 0.69, 6)
+        rod(mut h, steel(), v(u, y, 4.62), v(u, y, 4.94), 0.55, 6)
+        rod(mut h, void_black(), v(u, y, 4.93), v(u, y, 4.97), 0.42, 6)
+        rod(mut h, red(), v(u, y, 4.96), v(u, y, 5.0), 0.18, 5)
+        block_shape(mut h, slate(), u, y - s * 1.08, 3.87, 0.66, 0.54, 1.38)
+        if long {
+            rod(mut h, brass(), v(u, y, d + 0.31), v(u, y, d + 0.73), 0.74, 6)
+        }
+    }
+    proxy(mut h, iron(), x, y, 3.44, 1.77, 1.1, 1.09)
+    if long { proxy(mut h, slate(), x, y, 1.11, 1.14, 0.28, 1.06) }
+}
