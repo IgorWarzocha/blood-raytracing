@@ -39,7 +39,7 @@ priv fn Frame.reserve(mut f: Frame, capacity: u64, width: u64) -> bool {
 pub fn Frame.instance(mut f: Frame, mut out: [f32], model: u32, t: Transform) {
     if !f.reserve(out.len(), 16) { return }
     if f.effects != 0 || model < f.last_model || model > 16777215 ||
-        !finite(t.position) || !finite(t.right) || !finite(t.up) ||
+        !finite(t.position) || !finite(t.right) || !finite(t.up) || !finite(t.forward) ||
         !t.scale.is_finite() || t.scale <= 0.0 ||
         (t.forward.x == 0.0 && t.forward.y == 0.0 && t.forward.z == 0.0) {
         f.valid = false

@@ -75,3 +75,14 @@ test "local points follow a vertical banked transform" {
     assert nose.y == 11.0 && wing.y == 1.0
     assert (wing.x * wing.x + wing.z * wing.z - 4.0).abs() < 0.0001
 }
+
+test "a corrupt stored heading cannot reach the ray traversal" {
+    let packet: [f32; 20] = [0.0; 20]
+    let direction = xyz(0.0, 0.0, 1.0)
+    Transform.facing(direction, direction, 0.0, 1.0).save(mut packet, 4)
+    packet[16] = std.f32.NAN
+    let pose = Transform.restore(packet, 4)
+    let f = Frame.new()
+    f.instance(mut packet, 0, pose)
+    assert f.finish(mut packet) == 0
+}

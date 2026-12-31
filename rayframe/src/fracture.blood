@@ -55,6 +55,7 @@ pub fn Transform.restore(data: [f32], at: u64) -> Transform {
     }
 }
 
+@derive(Copy)
 pub enum ModuleState { Powered, Offline, Detached }
 
 pub fn Frame.module(mut f: Frame, mut out: [f32], model: u32, pose: Transform, state: ModuleState) {
