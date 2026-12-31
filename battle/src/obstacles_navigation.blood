@@ -1,0 +1,65 @@
+namespace battle
+
+priv fn deflect(offset: rayframe.Vec3, relative: rayframe.Vec3, clearance: f32) -> rayframe.Vec3 {
+    let approach = -offset.dot(relative)
+    let zero = v(0.0, 0.0, 0.0)
+    if approach <= 0.0 { return zero }
+    let steps = std.num.min(8.0, approach / std.num.max(0.001, relative.dot(relative)))
+    let miss = offset.plus(relative.times(steps))
+    if miss.dot(miss) >= clearance * clearance { return zero }
+    let exit = if miss.dot(miss) < 0.01 { relative.cross(v(0.0, 1.0, 0.0)) } else { miss }
+    unit(exit).times(3.6 * (1.0 - miss.length() / clearance))
+}
+
+priv fn navigate(mut state: [f32], core: u64, t: f32, bodies: [Hazard], heads: [u64], reach: f32) {
+    let at = slot(core)
+    let step = (t * 8.0).to_u64()
+    let watch = role(core) == 0 && (step == 0 || core % 4 == step % 4)
+    let zero = v(0.0, 0.0, 0.0)
+    let pose = module_pose(state, core, t)
+    let end = pose.point(zero)
+    let start = module_pose(state, core, t - 0.125).point(zero)
+    let radius = 1.35 * hull_scale(pose)
+    let hit = sweep(state, bodies, heads, reach, start, end, radius, core, watch)
+    if watch { put3(mut state, at + DODGE, limit(hit.dodge, 4.0)) }
+    if hit.index == 0 || t == 0.0 { return }
+    let body = bodies[hit.index]
+    let velocity = end.minus(start).minus(body.travel)
+    let normal = end.minus(body.center).minus(velocity.times(1.0 - hit.u))
+    let outward = unit(normal)
+    let resolved = end
+    if body.part == NO_TARGET {
+        // Slide along the tangent at first contact, even during damage
+        // cooldown. Projecting from the endpoint could tunnel out the back.
+        let depth = radius + body.radius - end.minus(body.center).dot(outward)
+        if depth > 0.0 {
+            let shift = outward.times(depth + 0.001)
+            let offset = rayframe.read3(state, at + 28)
+            put3(mut state, at + 28, offset.plus(shift))
+            resolved = end.plus(shift)
+        }
+    }
+    if state[at + CONTACT] > t || normal.dot(velocity) >= 0.0 { return }
+    collide(mut state, core, t, body.part, resolved, outward, velocity.length() * 8.0)
+}
+
+// A fragment gets one damaging transfer. If that kills the next ship,
+// its entire fracture cascade still blocks fire but cannot propagate harm.
+priv fn collide(mut state: [f32], core: u64, t: f32, part: u64, center: rayframe.Vec3,
+    normal: rayframe.Vec3, speed: f32) {
+    let at = slot(core)
+    let debris = part != NO_TARGET
+    if debris { state[slot(part) + CONTACT] = -1.0 }
+    state[at + CONTACT] = t + 1.0
+    let force = std.num.min(1.0, speed * 0.065) * (if debris { 0.14 } else { 0.16 })
+    state[at + WEAR] += force / armor_rating(core)
+    if state[at + WEAR] < 1.0 {
+        kick(mut state, core, t, normal.times(force * 3.0 / armor_rating(core)))
+        return
+    }
+    sever(mut state, core, t, center, normal)
+    if debris {
+        let group = tier(core, state)
+        for i in 0..group.parts { state[slot(core + i * group.stride) + CONTACT] = -1.0 }
+    }
+}

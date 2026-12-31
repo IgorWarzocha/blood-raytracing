@@ -1,0 +1,86 @@
+namespace battle
+
+test "a fast bolt stops on the near face of terrain before its scheduled arrival" {
+    let state: [f32; 262144] = [0.0; 262144]
+    let rock = terrain_center(0)
+    let r = terrain_radius(0)
+    let from = rock.minus(v(2.0 * r, 0.0, 0.0))
+    let mark = rock.plus(v(6.0 * r, 0.0, 0.0))
+    assert launch(mut state, 138, 300, from, mark, 0.0, 0.25, false)
+    obstacles(mut state, 0.125)
+    advance_rounds(mut state, 0.125)
+    let at = round_slot(0)
+    assert state[at + ARRIVAL] == 0.125
+    assert (state[at + MARK] - rock.x + r).abs() < 0.001
+    assert state[MISSES] == 1.0 && state[HITS] == 0.0
+    advance_rounds(mut state, 0.25)
+    assert state[MISSES] == 1.0
+}
+
+test "a fragment crossing a rocket between samples intercepts its live segment" {
+    let state: [f32; 262144] = [0.0; 262144]
+    let from = v(0.0, 100.0, 30.0)
+    let dest = from.plus(v(36.0, 0.0, 0.0))
+    assert launch(mut state, 0, 12, from, dest, 0.0, 1.5, true)
+    let at = round_slot(0)
+    let tip = rayframe.read3(state, at + NEXT_TIP)
+    let point = from.plus(tip.minus(from).times(0.5))
+    let wreck = slot(138)
+    let local = pivot(model_id(138, state))
+    let pose = rayframe.Transform.facing(point.minus(v(0.0, 2.0, 0.0)), v(0.0, 0.0, 1.0), 0.0, 0.2)
+    let centered = pose.shifted(local.times(-0.2))
+    centered.save(mut state, wreck + 2)
+    state[wreck] = 1.0
+    put3(mut state, wreck + 18, v(0.0, 32.0, 0.0))
+    obstacles(mut state, 0.125)
+    advance_rounds(mut state, 0.125)
+    assert state[MISSES] == 1.0
+    assert rayframe.read3(state, at + NEXT_TIP).minus(point).length() < 0.32
+}
+
+test "a lethal debris strike exhausts its fragment and the resulting cascade" {
+    let state: [f32; 262144] = [0.0; 262144]
+    let origin = v(0.0, 100.0, 20.0)
+    let nose = v(0.0, 0.0, 1.0)
+    let at = slot(138)
+    state[at + SCALE] = 0.2
+    state[at + WEAR] = 0.95
+    put3(mut state, at + BURN + 1, origin)
+    put3(mut state, at + BURN + 4, nose)
+    put3(mut state, at + BURN + 7, nose)
+    let wreck = slot(139)
+    let pose = rayframe.Transform.facing(origin.minus(v(1.0, 0.0, 0.0)), nose, 0.0, 0.2)
+    pose.save(mut state, wreck + 2)
+    state[wreck] = 1.0
+    put3(mut state, wreck + 18, v(16.0, 0.0, 0.0))
+    obstacles(mut state, 0.125)
+    events(mut state, 0.5)
+    assert state[slot(139) + CONTACT] < 0.0
+    for part in 0..3 {
+        let at = slot(138 + part * copies(state))
+        assert state[at] != 0.0 && state[at + CONTACT] < 0.0
+    }
+}
+
+test "an approaching pilot banks before contact and takes one hit while crossing" {
+    let state: [f32; 262144] = [0.0; 262144]
+    let at = slot(140)
+    let rock = terrain_center(0)
+    let nose = v(12.0, 0.0, 0.0)
+    let start = rock.minus(v(terrain_radius(0) + 8.0, 0.0, 0.0))
+    state[at + SCALE] = 0.2
+    put3(mut state, at + BURN + 1, start)
+    put3(mut state, at + BURN + 4, nose)
+    put3(mut state, at + BURN + 7, nose)
+    obstacles(mut state, 0.5)
+    assert rayframe.read3(state, at + DODGE).length() > 0.1
+    assert state[at + WEAR] == 0.0
+    obstacles(mut state, 0.625)
+    obstacles(mut state, 0.75)
+    let damage = state[at + WEAR]
+    assert damage > 0.0 && damage < 1.0
+    obstacles(mut state, 0.875)
+    assert state[at + WEAR] == damage
+    let end = module_pose(state, 140, 0.875).point(v(0.0, 0.0, 0.0))
+    assert end.minus(rock).length() > terrain_radius(0)
+}

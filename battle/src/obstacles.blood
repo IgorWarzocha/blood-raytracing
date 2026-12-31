@@ -1,0 +1,121 @@
+namespace battle
+
+// Scratch for one fixed weapon step. Index centres once, not one copy
+// per cell crossed. Edge bins also catch debris leaving the arena.
+@derive(Copy)
+priv struct Hazard {
+    center: rayframe.Vec3
+    travel: rayframe.Vec3
+    radius: f32
+    part: u64
+    next: u64
+}
+
+priv const DODGE: u64 = 36
+priv const CONTACT: u64 = 39
+
+priv fn cell(x: f32) -> u64 { std.num.clamp(x / 12.0 + 12.0, 0.0, 23.0).to_u64() }
+
+priv fn obstacles(mut state: [f32], t: f32) {
+    let zero = v(0.0, 0.0, 0.0)
+    let empty = Hazard { center: zero, travel: zero, radius: 0.0, part: NO_TARGET, next: 0 }
+    // One-based links: 6162 modules, 72 terrain instances and a sentinel.
+    let bodies = [empty; 6235]
+    let heads: [u64; 576] = [0; 576]
+    let reach: f32 = 0.0
+    let count: u64 = 0
+    let terrain = terrain_count()
+    for i in 0..(terrain + module_count(state)) {
+        let body = empty
+        if i < terrain {
+            body.center = terrain_center(i)
+            body.radius = terrain_radius(i)
+        } else {
+            let part = i - terrain
+            let at = slot(part)
+            if state[at] == 0.0 { continue }
+            // Coast rotates about the pivot, whose path is exactly linear.
+            let initial = rayframe.Transform.restore(state, at + 2)
+            let speed = rayframe.read3(state, at + 18)
+            let age = t - state[at + 1]
+            body.center = initial.point(pivot(model_id(part, state))).plus(speed.times(age))
+            body.travel = speed.times(std.num.min(0.125, age))
+            body.radius = hull_scale(initial) * (if parent(part, state) == part { 1.6 } else { 0.85 })
+            body.part = part
+        }
+        let cell_id = cell(body.center.x) + 24 * cell(body.center.z - 72.0)
+        reach = std.num.max(reach, body.radius + body.travel.length())
+        body.next = heads[cell_id]
+        count += 1
+        bodies[count] = body
+        heads[cell_id] = count
+    }
+    for i in 0..ROUNDS {
+        let at = round_slot(i)
+        if state[at] != 1.0 { continue }
+        let (start, end) = round_path(state, at, t)
+        let hit = sweep(state, bodies, heads, reach, start, end, 0.0, NO_TARGET, false)
+        if hit.index != 0 { block_round(mut state, at, t, start.plus(end.minus(start).times(hit.u))) }
+    }
+    for core in 0..module_count(state) {
+        if state[slot(core)] != 0.0 || parent(core, state) != core { continue }
+        navigate(mut state, core, t, bodies, heads, reach)
+    }
+}
+
+@derive(Copy)
+priv struct Crossing { index: u64, u: f32, dodge: rayframe.Vec3 }
+
+// First entry into the moving sphere, in fractions of this step.
+priv fn entry(delta: rayframe.Vec3, change: rayframe.Vec3, radius: f32) -> f32 {
+    let c = delta.dot(delta) - radius * radius
+    if c <= 0.0 { return 0.0 }
+    let b = delta.dot(change)
+    if b >= 0.0 { return 2.0 }
+    let d = b * b - change.dot(change) * c
+    if d < 0.0 { return 2.0 }
+    c / (-b + d.sqrt())
+}
+
+priv fn sweep(state: [f32], bodies: [Hazard], heads: [u64], reach: f32,
+    start: rayframe.Vec3, end: rayframe.Vec3, radius: f32, core: u64, watch: bool) -> Crossing {
+    let result = Crossing { index: 0, u: 2.0, dodge: v(0.0, 0.0, 0.0) }
+    let path = end.minus(start)
+    let pad = reach + radius + (if watch { 18.0 } else { 0.0 })
+    let left = cell(std.num.min(start.x, end.x) - pad)
+    let right = cell(std.num.max(start.x, end.x) + pad)
+    let near = cell(std.num.min(start.z, end.z) - 72.0 - pad)
+    let far = cell(std.num.max(start.z, end.z) - 72.0 + pad)
+    for z in near..=far {
+        for x in left..=right {
+            let link = heads[24 * z + x]
+            while link != 0 {
+                let index = link
+                let body = bodies[index]
+                link = body.next
+                let offset = end.minus(body.center)
+                if offset.y.abs() > pad + path.y.abs() { continue }
+                let relative = path.minus(body.travel)
+                let size = radius + body.radius
+                if core != NO_TARGET {
+                    if body.part != NO_TARGET && parent(body.part, state) == core { continue }
+                    if watch {
+                        result.dodge = result.dodge.plus(deflect(offset, relative, size + 2.3))
+                    }
+                    if body.part != NO_TARGET && state[slot(body.part) + CONTACT] < 0.0 { continue }
+                }
+                let u = entry(offset.minus(relative), relative, size)
+                if u > 1.0 { continue }
+                // Hulls must resolve solid terrain even if a shard crosses
+                // earlier in the same tick. Shots always stop at first entry.
+                let solid = core != NO_TARGET && body.part == NO_TARGET
+                let previous = core != NO_TARGET && result.index != 0 && bodies[result.index].part == NO_TARGET
+                if (solid && !previous) || (solid == previous && u < result.u) {
+                    result.index = index
+                    result.u = u
+                }
+            }
+        }
+    }
+    result
+}

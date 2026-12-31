@@ -3,12 +3,12 @@ namespace battle
 // One bank shared by both fleets. Each live round owns its launch pose,
 // locked module and predicted intercept. A disabled launcher cannot call
 // a shot back, and a dead target cannot pass its lock to a different hull.
-priv const ESCORT_ROUND: u64 = 62200
-priv const ROUNDS: u64 = 160
-priv const SHOT_CURSOR: u64 = 62206
-priv const FIRED: u64 = 65526
-priv const HITS: u64 = 65527
-priv const MISSES: u64 = 65528
+priv const ESCORT_ROUND: u64 = 246490
+priv const ROUNDS: u64 = 640
+priv const SHOT_CURSOR: u64 = 246496
+priv const FIRED: u64 = 262134
+priv const HITS: u64 = 262135
+priv const MISSES: u64 = 262136
 
 priv const BORN: u64 = 1
 priv const ARRIVAL: u64 = 2
@@ -22,7 +22,7 @@ priv const NEXT_TIP: u64 = 15
 priv const UPDATED: u64 = 18
 priv const MAX_TRAVEL: u64 = 19
 
-priv fn round_slot(i: u64) -> u64 { 62210 + 20 * i }
+priv fn round_slot(i: u64) -> u64 { 246500 + 20 * i }
 
 priv fn launch(mut state: [f32], source: u64, part: u64, muzzle: rayframe.Vec3,
     aim: rayframe.Vec3, t: f32, duration: f32, guided: bool) -> bool {
@@ -95,7 +95,7 @@ priv fn impact(mut state: [f32], at: u64, end: rayframe.Vec3, from: rayframe.Vec
     let source = state[at + SOURCE].to_u64()
     let force: f32 = if state[at + HOMING] != 0.0 { 0.96 }
         else if role(source) == 0 { 0.22 } else { 0.5 }
-    let armor: f32 = match role(core) { 0 => 1.0, 1 => 3.0, _ => 12.0 }
+    let armor = armor_rating(core)
     let wear = slot(part) + WEAR
     state[wear] += force / (armor * (if core == part { 1.0 } else { 0.65 }))
     let impulse = unit(end.minus(from))
@@ -127,4 +127,29 @@ priv fn advance_rounds(mut state: [f32], t: f32) {
         state[at] = if hit { 2.0 } else { -1.0 }
         state[if hit { HITS } else { MISSES }] += 1.0
     }
+}
+
+priv fn armor_rating(core: u64) -> f32 {
+    match role(core) { 0 => 1.0, 1 => 3.0, _ => 12.0 }
+}
+
+// Replay precisely the segment rendered since the previous guidance update.
+priv fn round_path(state: [f32], at: u64, t: f32) -> (rayframe.Vec3, rayframe.Vec3) {
+    if state[at + HOMING] != 0.0 {
+        return (rayframe.read3(state, at + TIP), rayframe.read3(state, at + NEXT_TIP))
+    }
+    let origin = rayframe.read3(state, at + MUZZLE)
+    let duration = state[at + ARRIVAL] - state[at + BORN]
+    let age = t - state[at + BORN]
+    let velocity = rayframe.read3(state, at + MARK).minus(origin).times(1.0 / duration)
+    (origin.plus(velocity.times(age - 0.125)), origin.plus(velocity.times(age)))
+}
+
+priv fn block_round(mut state: [f32], at: u64, t: f32, point: rayframe.Vec3) {
+    let end = if state[at + HOMING] != 0.0 { NEXT_TIP } else { MARK }
+    put3(mut state, at + end, point)
+    state[at + ARRIVAL] = t
+    state[at] = 2.0
+    // Show the impact flash, but the target escaped.
+    state[MISSES] += 1.0
 }
