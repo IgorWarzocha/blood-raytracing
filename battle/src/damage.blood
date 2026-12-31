@@ -1,12 +1,16 @@
 namespace battle
 
 // State is caller-owned and zero-filled on reset. Each packet index has
-// a 40-float record: detached, epoch, pose[16], velocity[3], spin[3],
-// impact[3], scheduled failure, recoil offset[3], recoil velocity[3], epoch.
+// a 40-float record. The pilot's first 26 fields become epoch, pose[16],
+// velocity[3], spin[3] and impact[3] when word 0 switches to detached.
+// Scheduled failure, recoil and wear live outside the pilot's fields.
 priv fn slot(i: u64) -> u64 { i * 40 }
+
+priv const CLOCK: u64 = 62204
 
 priv fn valid_time(t: f32, state: [f32]) -> bool {
     if state.len() <= FLEET_MARKER || !t.is_finite() || t < 0.0 || t > 1000000.0 { return false }
+    if t < state[CLOCK + 1] || t - state[CLOCK + 1] > 300.0 { return false }
     let fleet = state[FLEET_MARKER]
     fleet == 0.0 || fleet == 256.0 || fleet == 512.0
 }
@@ -113,7 +117,28 @@ priv fn sever(mut state: [f32], i: u64, t: f32, point: rayframe.Vec3, direction:
     state[at + 27] = 0.0
 }
 
+// Fixed pilot and weapon epochs keep the same history across skipped
+// display frames. Process timed fractures before the next observation.
 priv fn advance(mut state: [f32], t: f32) {
+    let step = state[CLOCK].to_u64()
+    while step.to_f32() * 0.125 <= t {
+        let now = step.to_f32() * 0.125
+        before_orders(mut state, now)
+        think(mut state, step, now)
+        step += 1
+    }
+    state[CLOCK] = step.to_f32()
+    state[CLOCK + 1] = t
+    events(mut state, t)
+}
+
+priv fn before_orders(mut state: [f32], now: f32) {
+    if now == 0.0 { opening_volley(mut state) }
+    events(mut state, now)
+    advance_rounds(mut state, now)
+}
+
+priv fn events(mut state: [f32], t: f32) {
     // Store the launch point, so disabling the weapon after launch cannot
     // erase a torpedo already in flight. Only the target is tracked.
     if t >= 6.3 && state[ESCORT_ROUND] == 0.0 {
@@ -133,7 +158,6 @@ priv fn advance(mut state: [f32], t: f32) {
             sever(mut state, 1, 8.4, target, delta.times(1.0 / delta.length()))
         }
     }
-    advance_barrages(mut state, t)
     advance_siege(mut state, t)
     for i in 0..module_count(state) {
         let due = state[slot(i) + 27]

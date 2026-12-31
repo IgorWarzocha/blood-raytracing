@@ -1,0 +1,172 @@
+namespace battle
+
+// An immutable view of one decision instant. A pilot cannot see an
+// order issued by an earlier-index ship on the same tick.
+@derive(Copy)
+priv struct Track {
+    core: u64
+    lock: u64
+    point: rayframe.Vec3
+    forward: rayframe.Vec3
+    velocity: rayframe.Vec3
+    health: f32
+    rescue: f32
+    red: bool
+    armed: bool
+}
+
+priv fn integrity(state: [f32], core: u64) -> f32 {
+    let group = tier(core, state)
+    let intact: f32 = 0.0
+    for part in 1..group.parts {
+        let at = slot(core + part * group.stride)
+        if state[at] == 0.0 { intact += 1.0 - state[at + WEAR] }
+    }
+    intact / (group.parts - 1).to_f32() * (1.0 - state[slot(core) + WEAR])
+}
+
+priv fn sense(state: [f32], core: u64, t: f32) -> Track {
+    let origin = v(0.0, 0.0, 0.0)
+    let pose = module_pose(state, core, t)
+    let point = pose.point(origin)
+    let facing = unit(pose.point(v(0.0, 0.0, 1.0)).minus(point))
+    let at = slot(core)
+    let dt = t - state[at + BURN]
+    let velocity = if dt > 0.0 {
+        point.minus(rayframe.read3(state, at + LAST_POSITION)).times(1.0 / dt)
+    } else if state[at + SCALE] != 0.0 { rayframe.read3(state, at + SPEED) }
+        else { point.minus(patrol(core, t - 0.5, copies(state)).point(origin)).times(2.0) }
+    let (mount, _) = gun_bank(state, core, 0)
+    let armed = powered(state, mount)
+    let lock = if armed { target_of(state, core) } else { NO_TARGET }
+    let rescue: f32 = if lock == NO_TARGET { 0.0 }
+        else if role(lock) == 2 || integrity(state, lock) < 1.0 { 1.0 } else { 0.5 }
+    Track { core, lock, point, forward: facing, velocity, rescue, armed,
+        health: integrity(state, core), red: orange_fleet(core, state) }
+}
+
+priv fn contact(a: Track, b: Track, pressure: [u64]) -> pilot.Contact {
+    let offset = b.point.minus(a.point)
+    let range = std.num.max(offset.length(), 0.0001)
+    let sight = offset.times(1.0 / range)
+    let velocity = a.velocity.minus(b.velocity)
+    let closing = velocity.dot(sight)
+    let locked = a.lock == b.core
+    let hunting = b.lock == a.core
+    pilot.Contact {
+        range, facing: a.forward.dot(sight), threat: -b.forward.dot(sight), closing,
+        crossing: velocity.minus(sight.times(closing)).length(),
+        role: role(a.core), enemy_role: role(b.core), health: a.health, enemy_health: b.health,
+        pressure: pressure[a.core], focus: if locked { pressure[b.core] - 1 } else { pressure[b.core] },
+        hunting, rescue: if hunting { 0.0 } else { b.rescue }, locked
+    }
+}
+
+priv fn stand_off(core: u64) -> f32 {
+    if core == 66 || core == 72 { 31.0 }
+    else if core < 24 { if core >= 12 { 16.5 } else { 13.5 } }
+    else if core < 66 || core >= 138 { 2.7 }
+    else { 6.0 * line_size(((core - 78) / 15).to_f32(), ((core - 78) % 15).to_f32()) + 5.5 }
+}
+
+// Avoid a crossing course, not the other ship's current position.
+// A near head-on pass gets a lateral exit even with zero projected miss.
+priv fn avoidance(me: Track, other: Track, radius: f32) -> rayframe.Vec3 {
+    let delta = me.point.minus(other.point)
+    let speed = me.velocity.minus(other.velocity)
+    let eta = std.num.clamp(-delta.dot(speed) / std.num.max(0.01, speed.dot(speed)), 0.0, 1.45)
+    let miss = delta.plus(speed.times(eta))
+    if miss.dot(miss) > radius * radius { return v(0.0, 0.0, 0.0) }
+    let urgency = 1.0 - miss.length() / radius
+    let escape = if miss.dot(miss) < 0.01 { me.forward.cross(v(0.0, 1.0, 0.0)) } else { miss }
+    if radius < 7.0 { return unit(escape).times(urgency * 2.2) }
+    unit(escape).plus(unit(delta).times(0.65)).times(urgency * 9.0)
+}
+
+@derive(Copy)
+priv struct Scan { nearby: [u64; 4], avoid: rayframe.Vec3 }
+
+priv fn scan(tracks: [Track], index: u64) -> Scan {
+    let me = tracks[index]
+    let nearby = [NO_TARGET; 4]
+    let ranges: [f32; 4] = [1e9; 4]
+    let avoid = v(0.0, 0.0, 0.0)
+    let light = role(me.core) == 0
+    for i in 0..tracks.len() {
+        if i == index { continue }
+        let delta = me.point.minus(tracks[i].point)
+        let r2 = delta.dot(delta)
+        if light && r2 < 2304.0 {
+            let radius = stand_off(tracks[i].core)
+            if r2 < (radius + 18.0) * (radius + 18.0) {
+                avoid = avoid.plus(avoidance(me, tracks[i], radius))
+            }
+        }
+        if tracks[i].red == me.red || r2 >= ranges[3] { continue }
+        let j: u64 = 3
+        while j > 0 && r2 < ranges[j - 1] {
+            nearby[j] = nearby[j - 1]
+            ranges[j] = ranges[j - 1]
+            j -= 1
+        }
+        nearby[j] = i
+        ranges[j] = r2
+    }
+    Scan { nearby, avoid }
+}
+
+@derive(Copy)
+priv struct Choice { index: u64, mode: f32 }
+
+priv fn decide(tracks: [Track], pressure: [u64], index: u64, nearby: [u64; 4]) -> Choice {
+    let me = tracks[index]
+    let best: f32 = -1e9
+    let selected = index
+    let mode: f32 = 0.0
+    for i in nearby {
+        if i == NO_TARGET { break }
+        let c = contact(me, tracks[i], pressure)
+        let score = pilot.evaluate(c)
+        // A disarmed pilot can choose which threat to escape, but cannot
+        // intercept it or draw another pilot away to cover a false lock.
+        if me.armed && score.press > best { best = score.press; selected = i; mode = PRESS }
+        if me.armed && c.rescue > 0.0 && score.screen > best { best = score.screen; selected = i; mode = SCREEN }
+        if score.evade > best { best = score.evade; selected = i; mode = EVADE }
+    }
+    Choice { index: selected, mode }
+}
+
+priv fn blank_track() -> Track {
+    let zero = v(0.0, 0.0, 0.0)
+    Track { core: 0, lock: NO_TARGET, point: zero, forward: zero, velocity: zero,
+        health: 0.0, rescue: 0.0, red: false, armed: false }
+}
+
+priv fn radar(state: [f32], t: f32, mut tracks: [Track], mut pressure: [u64]) -> u64 {
+    let count: u64 = 0
+    for core in 0..module_count(state) {
+        if state[slot(core)] != 0.0 || parent(core, state) != core { continue }
+        let ship = sense(state, core, t)
+        if ship.lock != NO_TARGET { pressure[ship.lock] += 1 }
+        tracks[count] = ship
+        count += 1
+    }
+    count
+}
+
+priv fn think(mut state: [f32], step: u64, t: f32) {
+    let tracks = [blank_track(); 512]
+    let pressure: [u64; 1554] = [0; 1554]
+    let count = radar(state, t, mut tracks, mut pressure)
+    // A half-second reaction time per pilot, staggered across four watches.
+    for i in 0..count {
+        if step == 0 || tracks[i].core % 4 == step % 4 {
+            let view = scan(tracks[0..count], i)
+            let order = decide(tracks[0..count], pressure, i, view.nearby)
+            commit_order(mut state, tracks[i], tracks[order.index], t, order.mode, view.avoid)
+            if order.mode == PRESS || order.mode == SCREEN {
+                fire_order(mut state, tracks[0..count], tracks[i], tracks[order.index], t)
+            }
+        }
+    }
+}

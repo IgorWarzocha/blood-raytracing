@@ -23,8 +23,9 @@ priv fn dreadnought(t: f32) -> rayframe.Transform {
         v(-0.9, -0.2 + drift * 0.08, -0.3), 0.16 + (t * 0.31).sin() * 0.14, 1.65)
 }
 
-priv fn flight(core: u64, t: f32, state: [f32]) -> rayframe.Transform {
-    if core >= 66 { return fleet_flight(core, t, copies(state)) }
+// Training samples these same formation routes before pilots take control.
+pub fn patrol(core: u64, t: f32, n: u64) -> rayframe.Transform {
+    if core >= 66 { return fleet_flight(core, t, n) }
     match core {
         0 => cruiser(t)
         1 => rayframe.Transform.facing(
@@ -34,6 +35,11 @@ priv fn flight(core: u64, t: f32, state: [f32]) -> rayframe.Transform {
             destroyer_station().plus(v(0.0, 0.0, 4.0 * (t * 0.16).sin())), v(-1.0, 0.24, -0.6), -0.3, 1.3)
         _ => fighter(core, t)
     }
+}
+
+priv fn flight(core: u64, t: f32, state: [f32]) -> rayframe.Transform {
+    if state[slot(core) + SCALE] != 0.0 { return guided(core, t, state) }
+    patrol(core, t, copies(state))
 }
 
 @export("battle_frame")

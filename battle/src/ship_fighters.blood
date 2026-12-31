@@ -1,5 +1,7 @@
 namespace battle
 
+priv fn strike_muzzle(side: f32) -> rayframe.Vec3 { v(side * 0.652, -0.177, 5.0) }
+
 priv fn strike(mut h: rayframe.Mesh) {
     loft(mut h, ivory(), [
         [-4.488, 0.0, 0.0, 0.712, 0.567],
@@ -22,7 +24,7 @@ priv fn strike(mut h: rayframe.Mesh) {
     drive(mut h, 0.0, 0.0, -5.0, 0.548, ice(), 10)
     for s in sides() {
         flank_joint(mut h, 1.002 * s, -2.32, s, 0.247)
-        rod(mut h, steel(), v(s * 0.652, -0.177, 1.11), v(s * 0.652, -0.177, 3.833), 0.082, 6)
+        rod(mut h, steel(), v(s * 0.652, -0.177, 1.11), strike_muzzle(s), 0.082, 6)
         rod(mut h, orange(), v(s * 0.459, 0.09, 2.157), v(s * 0.126, -0.128, 4.803), 0.062, 6)
     }
 }

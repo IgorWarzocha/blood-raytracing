@@ -18,6 +18,7 @@ test "battle groups the default fleet and preserves opening poses" {
 test "drive separates continuously, cuts power and takes further impulses" {
     let state: [f32; 65536] = [0.0; 65536]
     let out: [f32; 65536] = [0.0; 65536]
+    advance(mut state, 1.0)
     let initial = module_pose(state, 10, 1.0)
     let drive = pivot(5)
     let hit = initial.point(drive).plus(v(0.3, 0.2, 0.0))
@@ -52,6 +53,7 @@ test "core failure cuts the ship bus then releases attached pieces in sequence" 
 
 test "a severed fighter wing inherits tangential velocity" {
     let state: [f32; 65536] = [0.0; 65536]
+    advance(mut state, 0.5)
     let local = pivot(14)
     let hit = module_pose(state, 44, 0.5).point(local)
     assert battle_hit(0.5, 44, hit.x, hit.y, hit.z, 0.0, 1.0, 0.0, mut state) == 1
@@ -100,9 +102,12 @@ test "knocking out the launcher stops a future shot, not a torpedo in flight" {
     let early: [f32; 65536] = [0.0; 65536]
     let late: [f32; 65536] = [0.0; 65536]
     let out: [f32; 65536] = [0.0; 65536]
+    advance(mut early, 6.0)
+    advance(mut late, 6.5)
     let p = flight(13, 6.0, early).point(pivot(8))
+    let q = flight(13, 6.5, late).point(pivot(8))
     assert battle_hit(6.0, 17, p.x, p.y, p.z, 0.0, 0.0, 1.0, mut early) == 1
-    assert battle_hit(6.5, 17, p.x, p.y, p.z, 0.0, 0.0, 1.0, mut late) == 1
+    assert battle_hit(6.5, 17, q.x, q.y, q.z, 0.0, 0.0, 1.0, mut late) == 1
     assert battle_frame(9.0, mut early, mut out) > 0
     assert battle_frame(9.0, mut late, mut out) > 0
     assert powered(early, 1) && !powered(late, 1)

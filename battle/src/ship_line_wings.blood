@@ -42,6 +42,8 @@ priv fn collector(mut h: rayframe.Mesh, s: f32) {
     }
 }
 
+priv fn manta_muzzle(side: f32) -> rayframe.Vec3 { v(side * 0.45, -0.08, 5.0) }
+
 priv fn manta(mut h: rayframe.Mesh) {
     loft(mut h, iron(), [[-4.39, 0.0, 0.0, 1.23, 0.72], [-2.78, 0.0, 0.0, 1.44, 0.91],
         [1.95, 0.0, 0.0, 0.94, 0.8], [5.0, 0.0, -0.11, 0.21, 0.25]], 0.71)
@@ -50,7 +52,7 @@ priv fn manta(mut h: rayframe.Mesh) {
     spar(mut h, glass(), [0.44, 0.0, 0.81, 0.46, 0.32], [3.33, 0.0, 0.31, 0.32, 0.17])
     for s in sides() {
         drive(mut h, s * 0.59, 0.0, -5.0, 0.53, fire(), 7)
-        rod(mut h, red(), v(s * 0.89, 0.0, 2.05), v(s * 0.29, -0.08, 4.42), 0.092, 5)
+        rod(mut h, red(), v(s * 0.45, -0.08, 2.05), manta_muzzle(s), 0.092, 5)
     }
     proxy(mut h, iron(), 0.0, 0.0, -2.73, 0.76, 0.42, 1.43)
     proxy(mut h, slate(), 0.0, 0.0, 0.51, 0.48, 0.38, 1.73)

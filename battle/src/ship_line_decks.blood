@@ -1,13 +1,16 @@
 namespace battle
 
 // Recessed through-deck, lit centre dashes and a pair of catapult tracks.
+priv fn deck_muzzle(side: f32) -> rayframe.Vec3 { v(side * 0.86, 0.04, 5.0) }
+
 priv fn flight_deck(mut h: rayframe.Mesh) {
     loft(mut h, ivory(), [[-4.73, 0.0, -0.48, 1.78, 0.32], [-3.3, 0.0, -0.54, 2.33, 0.49],
         [3.58, 0.0, -0.54, 2.33, 0.49], [5.0, 0.0, -0.36, 1.82, 0.28]], 0.32)
     block_shape(mut h, iron(), 0.0, -0.089, 0.08, 3.35, 0.23, 9.67)
     for s in sides() {
         block_shape(mut h, orange(), s * 1.52, 0.03, 0.08, 0.19, 0.05, 9.52)
-        block_shape(mut h, steel(), s * 0.86, 0.04, 0.08, 0.073, 0.06, 9.56)
+        let tip = deck_muzzle(s)
+        block_shape(mut h, steel(), tip.x, tip.y, tip.z - 4.85, 0.073, 0.06, 9.7)
         for i in 0..10 {
             let z = i.to_f32() - 4.45
             block_shape(mut h, ice(), s * 1.29, 0.04, z, 0.083, 0.08, 0.24)

@@ -1,112 +1,113 @@
 namespace battle
 
-priv fn muzzle_flash(mut f: rayframe.Frame, mut out: [f32], position: rayframe.Vec3,
-    color: rayframe.Vec3, scale: f32, age: f32) {
-    if age < 0.0 || age >= 0.095 { return }
-    let fade = 1.0 - age / 0.095
-    f.segment(mut out, start: position, end: position, radius: scale * (0.08 + 0.19 * fade),
-        color: color, brightness: 21.0 * fade)
+priv fn in_cone(core: u64, facing: rayframe.Vec3, delta: rayframe.Vec3) -> bool {
+    let cosine: f32 = if role(core) == 0 { 0.55 } else { 0.04 }
+    facing.dot(delta) > delta.length() * cosine
 }
 
-// Only a few batteries exchange salvos at once. The second barrel trails
-// the first so flashes progress across the line rather than all at once.
-priv fn broadside(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32],
-    group: u64, color: rayframe.Vec3) {
-    let clock = t + 0.25 + 0.63 * group.to_f32()
-    let cycle = 2.47 + group.to_f32() * 0.19
-    let age = pulse(clock, cycle)
-    if age >= 1.34 { return }
-    let salvo = (clock / cycle).floor().to_u64()
-    let index = (salvo * 3 + group) % 5
-    let source = 78 + group * 15 + index
-    let target = 78 + (group ^ 1) * 15 + (salvo + group * 2) % 5
-    if !powered(state, source) || !powered(state, target) { return }
-    let gun = module_pose(state, source, t)
-    let scale = hull_scale(gun)
-    let mark = module_pose(state, target, t)
-    let hit = mark.point(pivot(model_id(target, state)))
-    let fired = false
-    for i in 0..2 {
-        let (mount, socket) = line_gun(source, group, i)
-        if !powered(state, mount) { continue }
-        fired = true
-        let phase = age - i.to_f32() * 0.164
-        let muzzle = gun.point(socket)
-        muzzle_flash(mut f, mut out, muzzle, color, scale, phase)
-        let width = std.num.clamp(muzzle.z * 0.00083, 0.019, 0.094)
-        bolt(mut f, mut out, muzzle, hit, color, phase, width)
-    }
-    if fired && age > 0.41 {
-        burst(mut f, mut out, hit, (age - 0.41) / 0.93, hull_scale(mark) * 0.94)
-    }
+priv fn firing_arc(core: u64, origin: rayframe.Vec3, facing: rayframe.Vec3, target: rayframe.Vec3) -> bool {
+    let delta = target.minus(origin)
+    let distance = delta.length()
+    let in_range = if role(core) == 0 { distance >= 1.1 && distance <= 38.0 }
+        else { distance >= 5.0 && distance <= 95.0 }
+    in_range && in_cone(core, facing, delta)
 }
 
-// Pick from nearby enemy flights at firing time, preferring targets ahead.
-// Hold the intercept fixed rather than dragging a moving laser after a ship.
-priv fn intercept(state: [f32], source: u64, group: u64, rank: u64, born: f32) -> u64 {
-    let n = copies(state)
-    let fighter = module_pose(state, source, born)
-    let origin = fighter.point(v(0.0, 0.0, 0.0))
-    let aim = fighter.point(v(0.0, 0.0, 5.0)).minus(origin)
-    let best = source
-    let score: f32 = 150.0
-    for k in 0..8 {
-        let enemy = 138 + 3 * n * (group ^ 1) + (rank + 3 + k * 7) % n
-        if !powered(state, enemy) { continue }
-        let offset = module_pose(state, enemy, born + 0.41).point(v(0.0, 0.0, 0.0)).minus(origin)
-        let cost = offset.length() - 0.54 * offset.dot(aim) / aim.length()
-        if cost < score {
-            score = cost
-            best = enemy
+priv fn hardpoint(state: [f32], core: u64, barrel: u64) -> (u64, rayframe.Vec3) {
+    if core >= 138 {
+        let n = copies(state)
+        return wing_gun(core, (core - 138) / (3 * n), barrel, n)
+    }
+    if core >= 78 { return line_gun(core, (core - 78) / 15, barrel) }
+    let s: f32 = if barrel == 0 { -1.0 } else { 1.0 }
+    if core == 72 {
+        return if barrel == 0 { (75, v(-1.36, 0.69, 5.0)) } else { (76, v(1.36, -0.51, 4.56)) }
+    }
+    if core == 66 { return (66, v(s * 0.52, 0.16, 5.0)) }
+    if core >= 45 { return (core + 7 * (1 + barrel), v(s * 3.219, -0.649, 4.93)) }
+    if core >= 24 { return (core, strike_muzzle(s)) }
+    if core >= 12 { return (core + 2 * (1 + barrel), v(s * 0.85, -0.2, 5.0)) }
+    (core + 6, bow_muzzle(s))
+}
+
+priv fn gun_bank(state: [f32], core: u64, barrel: u64) -> (u64, rayframe.Vec3) {
+    let (mount, tip) = hardpoint(state, core, barrel)
+    if powered(state, mount) { (mount, tip) } else { hardpoint(state, core, 1 - barrel) }
+}
+
+// Covering pilots suppress a working gun. An attacker can instead finish
+// a damaged joint. A stripped ship never offers a detached part as a mark.
+priv fn select_part(state: [f32], source: u64, enemy: u64, barrel: u64) -> u64 {
+    if state[slot(source) + INTENT] == SCREEN {
+        let (mount, _) = gun_bank(state, enemy, barrel)
+        if powered(state, mount) { return mount }
+    }
+    let group = tier(enemy, state)
+    let best = enemy
+    let damage = state[slot(enemy) + WEAR]
+    for i in 1..group.parts {
+        let part = enemy + i * group.stride
+        if !powered(state, part) { continue }
+        let scar = state[slot(part) + WEAR]
+        if scar > damage || (scar == damage && best == enemy && (source + i + barrel) % 5 == 0) {
+            damage = scar
+            best = part
         }
     }
     best
 }
 
-priv fn dogfight(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32],
-    lane: u64, color: rayframe.Vec3) {
-    let n = copies(state)
-    let group = lane % 4
-    let clock = t + 0.14 + 0.713 * lane.to_f32()
-    let cycle = 1.77 + 0.21 * (lane % 5).to_f32()
-    let age = pulse(clock, cycle)
-    if age > 0.89 { return }
-    let pass = (clock / cycle).floor().to_u64()
-    let rank = (pass * 13 + lane * 7) % n
-    let source = 138 + 3 * n * group + rank
-    let (mount, socket) = wing_gun(source, group, pass % 2, n)
-    if !powered(state, mount) { return }
-    let born = t - age
-    let target = intercept(state, source, group, rank, born)
-    if source == target { return }
-    let craft = module_pose(state, source, born)
-    let muzzle = craft.point(socket)
-    let mark = module_pose(state, target, born + 0.41).point(v(0.0, 0.0, -0.7))
-    let width = std.num.clamp(muzzle.z * 0.00049, 0.012, 0.058)
-    muzzle_flash(mut f, mut out, muzzle, color, hull_scale(craft), age)
-    bolt(mut f, mut out, muzzle, mark, color, age, width)
-    if lane % 3 == 0 && age > 0.41 {
-        for i in 0..3 {
-            let delay = 0.41 + i.to_f32() * 0.09
-            if age < delay { break }
-            let seed = lane.to_f32() * 1.9 + i.to_f32() * 2.2
-            let offset = v(seed.sin() * 1.3, seed.cos(), i.to_f32() - 0.9)
-            let fade = (age - delay) / (0.89 - delay)
-            burst(mut f, mut out, mark.plus(offset), fade, width * (19.0 - 4.0 * i.to_f32()))
-        }
+priv fn clear_shot(tracks: [Track], source: Track, enemy: u64,
+    muzzle: rayframe.Vec3, aim: rayframe.Vec3) -> bool {
+    let line = aim.minus(muzzle)
+    let length2 = line.dot(line)
+    if length2 < 0.1 { return false }
+    for ship in tracks {
+        if ship.core == source.core || ship.core == enemy { continue }
+        let relative = ship.point.minus(muzzle)
+        let u = relative.dot(line) / length2
+        if u <= 0.0 || u >= 1.0 { continue }
+        let radius: f32 = if role(ship.core) == 0 { 0.55 }
+            else if ship.core == 66 || ship.core == 72 { 14.5 }
+            else if role(ship.core) == 2 { 4.4 } else { 2.6 }
+        let miss = relative.minus(line.times(u))
+        if miss.dot(miss) < radius * radius { return false }
     }
+    true
 }
 
-priv fn armada_fire(mut f: rayframe.Frame, mut out: [f32], t: f32,
-    state: [f32], cyan: rayframe.Vec3, ember: rayframe.Vec3) {
-    missile_trails(mut f, mut out, t, state)
-    for group in 0..4 {
-        let color = if group % 2 == 0 { cyan } else { ember }
-        broadside(mut f, mut out, t, state, group, color)
+// A gun only cools down when a round actually leaves the rail. A pilot
+// with a blocked shot or a missing weapon can retry on its other bank.
+priv fn fire_order(mut state: [f32], tracks: [Track], source: Track, target: Track, t: f32) {
+    let at = slot(source.core)
+    let small = role(source.core) == 0
+    let last = state[at + LAST_SHOT]
+    let cycle = (if small { 2.4 } else { 1.82 }) + (source.core % 11).to_f32() * 0.13
+    if last == 0.0 {
+        if t < ((source.core * 17) % 27).to_f32() * 0.125 { return }
+    } else if t < last - 1.0 + cycle { return }
+    let phase = (t * 8.0).to_u64() / 4 + source.core
+    let barrel = phase % 2
+    let (mount, socket) = gun_bank(state, source.core, barrel)
+    if !powered(state, mount) { return }
+    let part = select_part(state, source.core, target.core, barrel)
+    let mark = module_pose(state, part, t).point(pivot(model_id(part, state)))
+    if !firing_arc(source.core, source.point, source.forward, mark) { return }
+    let muzzle = module_pose(state, source.core, t).point(socket)
+    let range = mark.minus(muzzle).length()
+    let guided = !small && range > 9.0 && phase % 3 != 0
+    let travel = if guided { 1.25 + 0.125 * (phase % 5).to_f32() }
+        else { 0.125 * std.num.clamp((range / 10.0).ceil(), 2.0, 6.0) }
+    let aim = mark.plus(target.velocity.times(travel))
+    // A contact ahead of the ship can still put the lead point behind
+    // the muzzle. A rocket's climb can turn the initial path further aft.
+    let line = aim.minus(muzzle)
+    if !in_cone(source.core, source.forward, line) { return }
+    if guided && !in_cone(source.core, source.forward, rocket_step(source.core, line, travel, travel)) {
+        return
     }
-    let lanes: u64 = if copies(state) == 118 { 20 } else { 12 }
-    for lane in 0..lanes {
-        let color = if lane % 2 == 0 { cyan } else { ember }
-        dogfight(mut f, mut out, t, state, lane, color)
+    if !clear_shot(tracks, source, target.core, muzzle, aim) { return }
+    if launch(mut state, source.core, part, muzzle, aim, t, travel, guided) {
+        state[at + LAST_SHOT] = t + 1.0
     }
 }

@@ -61,6 +61,28 @@ test "line and swarm models retain their pivots, proxies, sockets and triangle b
     }
 }
 
+test "both gun banks are on the forward face of the module that powers them" {
+    let state: [f32; 65536] = [0.0; 65536]
+    let storage: Vec<f32> = Vec.filled(180000, 0.0)
+    let out = storage.slice_mut(0, 180000)
+    for core in 0..module_count(state) {
+        let group = tier(core, state)
+        if (core - group.first) % (group.stride * group.parts) != 0 { continue }
+        for bank in 0..2 {
+            let (part, muzzle) = hardpoint(state, core, bank)
+            assert parent(part, state) == core
+            assert battle_model(model_id(part, state), mut out) > 0
+            let closest: f32 = 1000.0
+            for i in 0..out[1].to_u64() {
+                let vertex = rayframe.read3(out, 4 + 10 * i)
+                assert vertex.z <= muzzle.z + 0.001
+                closest = std.num.min(closest, muzzle.minus(vertex).length())
+            }
+            assert closest < 0.6
+        }
+    }
+}
+
 test "bad model ids and undersized buffers return no packet" {
     let out: [f32; 4] = [9.0; 4]
     assert battle_model(54, mut out) == 0

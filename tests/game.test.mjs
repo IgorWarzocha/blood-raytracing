@@ -109,8 +109,12 @@ test('moving and severed modules stay inside the GPU bounds and retain their ray
   for (const [fleet,time] of [[256,0],[256,8.4],[256,9.4],[512,31],[256,120]]) {
     if (time>10) sim.reset(fleet)
     const {packet,destroyed} = sim.step(time)
-    if (time<10) assert.equal(destroyed,time<8.4 ? 0 : time===8.4 ? 1 : 6)
-    else assert.ok(destroyed>6)
+    if (time===0) assert.equal(destroyed,0)
+    if (time<10) {
+      // Unrelated dogfights now cause real damage during the opening salvo.
+      const escort = [1,3,5,7,9,11].map(i => packet[19+16*i])
+      assert.deepEqual(escort, time<8.4 ? [0,0,0,0,0,0] : time===8.4 ? [1,0,0,0,0,0] : [1,1,1,1,1,1])
+    } else assert.ok(destroyed>6)
     const {count} = unpack(packet,geo.ranges,scratch,new Float32Array(capacity))
     const tree = instances(packet)
     assert.equal(tree.length,(2*count-1)*8)

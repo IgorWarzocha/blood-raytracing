@@ -20,77 +20,31 @@ priv fn burst(mut f: rayframe.Frame, mut out: [f32], center: rayframe.Vec3,
     }
 }
 
-priv fn bolt(mut f: rayframe.Frame, mut out: [f32], start: rayframe.Vec3,
-    target: rayframe.Vec3, color: rayframe.Vec3, age: f32, width: f32) {
-    if age < 0.0 || age >= 0.55 { return }
-    let direction = target.plus(start.times(-1.0))
-    let head = std.num.min(1.0, age / 0.41)
-    let tail = std.num.max(0.0, (age - 0.14) / 0.41)
-    f.segment(mut out, start: start.plus(direction.times(tail)), end: start.plus(direction.times(head)),
-        radius: width, color: color, brightness: 14.0)
+// Open in the middle of a crossing salvo. These are ordinary live
+// rounds, with the same moving-target and damage tests as pilot fire.
+priv fn opening_volley(mut state: [f32]) {
+    let a = module_pose(state, 0, 0.0)
+    let b = module_pose(state, 12, 0.0)
+    for i in 0..3 {
+        let born = (i.to_f32() - 3.0) * 0.125
+        let (_, bow) = hardpoint(state, 0, i % 2)
+        let (gun, lance) = hardpoint(state, 12, 1 - i % 2)
+        if powered(state, 6) && powered(state, 16) {
+            let from = a.point(bow)
+            let aim = b.point(v(1.35, -0.42, 1.4))
+            if !launch(mut state, 0, 16, from, aim, born, 0.5, false) { return }
+        }
+        if powered(state, gun) && powered(state, 8) {
+            let from = b.point(lance)
+            let aim = a.point(v(-0.5, 0.84, 1.7))
+            if !launch(mut state, 12, 8, from, aim, born, 0.5, false) { return }
+        }
+    }
 }
 
 priv fn crossfire(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
-    let cyan = v(0.025, 0.64, 1.0)
-    let ember = v(1.0, 0.08, 0.012)
-    let blue = pulse(t + 0.28, 1.74)
-    let red = pulse(t + 0.29, 2.17)
-    let a = module_pose(state, 0, t)
-    let b = module_pose(state, 12, t)
-    let armor = b.point(v(1.35, -0.42, 1.4))
-    let deck = a.point(v(-0.5, 0.84, 1.7))
-    let bow = powered(state, 6)
-    let lance = powered(state, 16)
-    for i in 0..3 {
-        let n = i.to_f32()
-        if bow && lance {
-            bolt(mut f, mut out, a.point(v(1.0, -0.24 + n * 0.14, 3.55)), armor,
-                cyan, blue - n * 0.115, 0.034)
-        }
-        if lance && powered(state, 0) {
-            let target = if bow { deck } else { a.point(v(-0.4, 0.74, -0.6)) }
-            bolt(mut f, mut out, b.point(v(0.85, 0.14 - n * 0.12, 4.73)), target,
-                ember, red - n * 0.14, 0.029)
-        }
-    }
-    if bow && lance && blue > 0.41 && blue < 1.31 {
-        burst(mut f, mut out, armor, (blue - 0.41) / 0.9, 1.4)
-    }
-    if bow && lance && red > 0.41 && red < 1.31 {
-        burst(mut f, mut out, deck, (red - 0.41) / 0.9, 0.82)
-    }
-    if powered(state, 14) && powered(state, 0) {
-        let target = a.point(v(0.63, 0.15, -1.1))
-        let age = pulse(t + 1.43, 2.51)
-        bolt(mut f, mut out, b.point(v(-0.85, -0.21, 5.0)), target, ember, age, 0.044)
-        if age >= 0.41 && age < 0.98 {
-            burst(mut f, mut out, target, (age - 0.41) / 0.57, 0.62)
-        }
-    }
-    skirmish(mut f, mut out, t, state, cyan, ember)
     siege(mut f, mut out, t, state)
-    armada_fire(mut f, mut out, t, state, cyan, ember)
-}
-
-priv fn skirmish(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32],
-    cyan: rayframe.Vec3, ember: rayframe.Vec3) {
-    let flak = pulse(t + 0.22, 3.51)
-    if flak < 1.25 {
-        burst(mut f, mut out, v(5.4 + flak, -2.1, 16.0), flak / 1.25, 1.16)
-    }
-    if powered(state, 7) && powered(state, 17) {
-        let left = module_pose(state, 1, t).point(v(0.0, 0.0, 5.0))
-        let right = module_pose(state, 13, t).point(v(0.85, -0.2, 5.0))
-        bolt(mut f, mut out, left, right, cyan, pulse(t + 0.97, 1.74), 0.043)
-        bolt(mut f, mut out, right, left, ember, pulse(t + 1.19, 2.17), 0.042)
-    }
-    if powered(state, 65) && powered(state, 30) {
-        let muzzle = module_pose(state, 51, t).point(v(3.219, -0.649, 4.93))
-        let mark = module_pose(state, 30, t + 0.48).point(v(0.0, -2.4, 1.0))
-        let chase = pulse(t + 0.12, 1.37)
-        bolt(mut f, mut out, muzzle, mark, ember, chase, 0.012)
-        bolt(mut f, mut out, muzzle, mark, ember, chase - 0.17, 0.009)
-    }
+    armada_fire(mut f, mut out, t, state, v(0.025, 0.64, 1.0), v(1.0, 0.08, 0.012))
     if state[ESCORT_ROUND] == 1.0 && powered(state, 1) {
         torpedo(mut f, mut out, t, state)
     }

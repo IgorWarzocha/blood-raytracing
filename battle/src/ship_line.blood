@@ -53,11 +53,11 @@ priv fn line_pivot(id: u32) -> rayframe.Vec3 {
 priv fn line_gun(core: u64, group: u64, barrel: u64) -> (u64, rayframe.Vec3) {
     let side: f32 = if barrel == 0 { -1.0 } else { 1.0 }
     match group {
-        0 => (core, v(side * 0.86, 0.075, 4.86))
+        0 => (core, deck_muzzle(side))
         1 => if barrel == 0 { (core + 5, v(-2.69, 0.56, 5.0)) }
             else { (core + 10, v(3.69, -0.56, 5.0)) }
         2 => (core, v(0.0, side * 0.49, 5.0))
-        _ => (core, v(side * 0.29, -0.08, 4.42))
+        _ => (core, manta_muzzle(side))
     }
 }
 

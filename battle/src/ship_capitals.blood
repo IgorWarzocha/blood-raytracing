@@ -90,6 +90,8 @@ priv fn flagship(mut h: rayframe.Mesh) {
     salvage(mut h, false)
 }
 
+priv fn bow_muzzle(side: f32) -> rayframe.Vec3 { v(side * 0.892, 0.012, 5.0) }
+
 priv fn bow(mut h: rayframe.Mesh) {
     plate(mut h, [
         [1.16, 0.0, -0.01, 0.857, 0.713],
@@ -114,7 +116,7 @@ priv fn bow(mut h: rayframe.Mesh) {
             [3.51, s * 0.945, 0.057, 0.183, 0.197],
             [4.245, s * 0.822, -0.032, 0.116, 0.132]], 0.42)
         rod(mut h, iron(), v(s * 0.892, 0.012, 4.079), v(s * 0.892, 0.012, 4.921), 0.041, 6)
-        rod(mut h, ice(), v(s * 0.892, 0.012, 4.87), v(s * 0.892, 0.012, 4.93), 0.044, 6)
+        rod(mut h, ice(), v(s * 0.892, 0.012, 4.87), bow_muzzle(s), 0.044, 6)
         battery(mut h, 0.0, s * 0.836, 2.263, ivory(), s)
     }
     field_repair(mut h, false)

@@ -1,9 +1,9 @@
 namespace battle
 
 test "both fleet sizes group all models without aliasing a ship" {
-    let state: [f32; 65536] = [0.0; 65536]
     let out: [f32; 65536] = [0.0; 65536]
     for size in 1..3 {
+        let state: [f32; 65536] = [0.0; 65536]
         state[65535] = (size * 256).to_f32()
         let count = battle_frame(0.0, mut state, mut out)
         let n: u64 = if size == 1 { 54 } else { 118 }
@@ -30,6 +30,7 @@ test "last swarm ship and titan fail independently at maximum density" {
     let state: [f32; 65536] = [0.0; 65536]
     state[65535] = 512.0
     let out: [f32; 65536] = [0.0; 65536]
+    advance(mut state, 1.0)
     let target = parent(1553, state)
     let p = module_pose(state, target, 1.0).point(pivot(51))
     assert battle_hit(1.0, target.to_u32(), p.x, p.y, p.z, 0.0, 0.0, 1.0, mut state) == 1
@@ -57,11 +58,12 @@ test "a crowded instant of simultaneous failures leaves room for exhaust" {
     for word in out { assert word.is_finite() }
 }
 
-test "barrages persist across skipped frames and spare all four flagships" {
+test "pilot orders, impacts and fractures agree across skipped frames" {
     let direct: [f32; 65536] = [0.0; 65536]
     let stepped: [f32; 65536] = [0.0; 65536]
     advance(mut stepped, 9.1)
-    for i in 66..module_count(stepped) { assert powered(stepped, i) }
+    assert stepped[HITS] > 0.0 && stepped[MISSES] > 0.0
+    assert stepped[FIRED] > stepped[HITS] + stepped[MISSES]
     for step in 10..121 { advance(mut stepped, step.to_f32()) }
     advance(mut direct, 120.0)
     let lost: u64 = 0

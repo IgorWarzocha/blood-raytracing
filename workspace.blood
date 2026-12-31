@@ -1,1 +1,1 @@
-Workspace { members: ["rayframe", "battle"] }
+Workspace { members: ["rayframe", "pilot", "battle"] }

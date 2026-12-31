@@ -1,0 +1,185 @@
+namespace battle
+
+// Words 1..26 belong to a living core's pilot. sever samples this
+// trajectory before reusing those words for the wreck's pose and spin.
+priv const BURN: u64 = 1
+priv const LAST_POSITION: u64 = 11
+priv const SPEED: u64 = 14
+priv const LOCK: u64 = 17
+priv const INTENT: u64 = 18
+priv const LAST_SHOT: u64 = 19
+priv const BANK: u64 = 20
+priv const SCALE: u64 = 22
+priv const SECTOR: u64 = 23
+priv const WARD: u64 = 26
+priv const WEAR: u64 = 35
+
+priv const PRESS: f32 = 1.0
+priv const SCREEN: f32 = 2.0
+priv const EVADE: f32 = 3.0
+priv const NO_TARGET: u64 = 1554
+
+priv fn role(i: u64) -> u64 {
+    if i >= 138 || (i >= 24 && i < 66) { 0 }
+    else if i >= 78 { 1 }
+    else { 2 }
+}
+
+priv fn orange_fleet(core: u64, state: [f32]) -> bool {
+    if core >= 78 { return model_id(core, state) % 6 >= 3 }
+    (core >= 12 && core < 24) || (core >= 45 && core < 66) || core == 72
+}
+
+priv fn target_of(state: [f32], core: u64) -> u64 {
+    let at = slot(core)
+    if state[at] != 0.0 || state[at + LOCK] == 0.0 || state[at + INTENT] == EVADE { return NO_TARGET }
+    let enemy = state[at + LOCK].to_u64() - 1
+    if powered(state, enemy) { enemy } else { NO_TARGET }
+}
+
+priv fn unit(p: rayframe.Vec3) -> rayframe.Vec3 {
+    p.times(1.0 / std.num.max(0.0001, p.length()))
+}
+
+priv fn limit(p: rayframe.Vec3, radius: f32) -> rayframe.Vec3 {
+    if p.dot(p) <= radius * radius { p } else { unit(p).times(radius) }
+}
+
+@derive(Copy)
+priv struct Burn { point: rayframe.Vec3, drift: rayframe.Vec3 }
+
+// Each new burn inherits the instantaneous position and velocity of
+// the last one. Rendering, the pilot's sensors and fracture all sample it.
+priv fn burn(state: [f32], core: u64, t: f32) -> Burn {
+    let at = slot(core) + BURN
+    let age = std.num.max(-0.01, t - state[at])
+    let start = rayframe.read3(state, at + 1)
+    let speed = rayframe.read3(state, at + 4)
+    if age == 0.0 { return Burn { point: start, drift: speed } }
+    let goal = rayframe.read3(state, at + 7)
+    if role(core) == 0 {
+        // Free flight, constant acceleration to a new speed over half a second.
+        let change = goal.minus(speed).times(std.num.min(1.0, 2.0 * age))
+        let distance = speed.times(age).plus(change.times(age - std.num.min(0.25, age * 0.5)))
+        return Burn { point: start.plus(distance), drift: speed.plus(change) }
+    }
+    // Heavy hulls manoeuvre relative to their station under damped thrust.
+    let rate: f32 = if core >= 78 { 1.14 } else { 0.74 }
+    let decay = (-rate * age).exp()
+    let delta = start.minus(goal)
+    let change = speed.plus(delta.times(rate)).times(age)
+    Burn {
+        point: goal.plus(delta.plus(change).times(decay))
+        drift: speed.minus(change.times(rate)).times(decay)
+    }
+}
+
+priv fn bank(state: [f32], at: u64, t: f32) -> f32 {
+    let u = std.num.clamp(2.0 * (t - state[at + BURN]), 0.0, 1.0)
+    state[at + BANK] + (state[at + BANK + 1] - state[at + BANK]) * u * u * (3.0 - 2.0 * u)
+}
+
+priv fn guided(core: u64, t: f32, state: [f32]) -> rayframe.Transform {
+    let at = slot(core)
+    let path = burn(state, core, t)
+    if role(core) == 0 {
+        return rayframe.Transform.facing(path.point, path.drift, bank(state, at, t), state[at + SCALE])
+    }
+    let base = patrol(core, t, copies(state))
+    let zero = v(0.0, 0.0, 0.0)
+    let facing = unit(base.point(v(0.0, 0.0, 1.0)).minus(base.point(zero)))
+    let turn = facing.cross(path.drift).times(0.16)
+    base.coast(zero, path.point, turn, 1.0)
+}
+
+priv fn intercept_course(me: Track, enemy: Track, mode: f32) -> rayframe.Vec3 {
+    let look: f32 = if mode == SCREEN { 0.95 } else { 0.47 }
+    let approach = enemy.point.plus(enemy.velocity.times(look)).minus(me.point)
+    let sight = unit(approach)
+    let side: f32 = if me.core % 2 == 0 { 1.0 } else { -1.0 }
+    let lateral = unit(sight.cross(v(0.0, 1.0, 0.0))).times(side)
+    if mode == EVADE {
+        // Break across the line of fire instead of running down it.
+        let up: f32 = if me.core % 3 == 0 { -0.62 } else { 0.62 }
+        return lateral.plus(v(0.0, up, 0.0)).minus(sight.times(0.62))
+    }
+    let reach: f32 = if role(me.core) == 0 { 5.5 } else { 24.0 }
+    let standoff = std.num.clamp(approach.length() / reach - 1.0, -0.8, 1.0)
+    let flank: f32 = if mode == SCREEN { 0.14 } else { 0.54 }
+    sight.times(standoff).plus(lateral.times(flank))
+}
+
+// Turn at a bounded rate. Even a target directly behind the cockpit
+// produces a banked turn, never an instant reversal through zero speed.
+priv fn helm(aim: rayframe.Vec3, course: rayframe.Vec3, rate: f32) -> rayframe.Vec3 {
+    let heading = unit(course)
+    let along = heading.dot(aim)
+    let across = heading.minus(aim.times(along))
+    let angle = std.num.min(rate, std.f32.atan2(across.length(), along))
+    if across.dot(across) < 0.00001 { across = aim.cross(v(0.0, 1.0, 0.0)) }
+    let next = unit(aim.times(angle.cos()).plus(unit(across).times(angle.sin())))
+    // The bank and pursuit camera share a horizon. Bound yaw as well as
+    // pitch so even halfway through a burn the nose can't cross the pole.
+    let level = unit(v(aim.x, 0.0, aim.z))
+    let horizontal = v(next.x, 0.0, next.z)
+    let yaw = std.f32.atan2(level.cross(horizontal).y, level.dot(horizontal))
+    let cap = rate * 1.24
+    if next.y.abs() <= 0.92 && yaw.abs() <= cap { return next }
+    let turn = std.num.clamp(yaw, -cap, cap)
+    let pitch = std.num.clamp(next.y, -0.92, 0.92)
+    let right = v(level.z, 0.0, -level.x)
+    let flat = level.times(turn.cos()).plus(right.times(turn.sin()))
+    flat.times((1.0 - pitch * pitch).sqrt()).plus(v(0.0, pitch, 0.0))
+}
+
+priv fn fighter_order(mut state: [f32], me: Track, t: f32, course: rayframe.Vec3, mode: f32) -> Burn {
+    let at = slot(me.core)
+    let current = burn(state, me.core, t)
+    let tilt = bank(state, at, t)
+    if state[at + SCALE] == 0.0 {
+        let base = patrol(me.core, t, copies(state))
+        let p = base.point(v(0.0, 0.0, 0.0))
+        let scale = hull_scale(base)
+        state[at + SCALE] = scale
+        tilt = std.f32.atan2(base.point(v(1.0, 0.0, 0.0)).y - p.y, base.point(v(0.0, 1.0, 0.0)).y - p.y)
+        current = Burn { point: p, drift: me.forward.times(std.num.clamp(me.velocity.length(), 7.0, 13.0)) }
+        let sector = if me.core < 66 { v(0.0, p.y, 23.0) } else { p }
+        put3(mut state, at + SECTOR, sector)
+    }
+    let home = rayframe.read3(state, at + SECTOR).minus(current.point)
+    let radius: f32 = if me.core < 66 { 20.0 } else { 42.0 }
+    let recall = std.num.clamp((home.length() - radius) * 0.11, 0.0, 2.8)
+    let steer = course.plus(unit(home).times(recall))
+    steer.z += std.num.clamp((9.0 - current.point.z) * 0.38, 0.0, 3.0)
+    let turn: f32 = if mode == EVADE { 1.1 } else { 0.86 }
+    let next = helm(me.forward, steer, turn * (0.7 + 0.3 * me.health))
+    let cruise = 8.0 + (me.core % 13).to_f32() * 0.39
+    let speed = cruise * (0.53 + 0.47 * me.health) * (if mode == EVADE { 1.28 } else { 1.0 })
+    state[at + BANK] = tilt
+    state[at + BANK + 1] = -me.forward.cross(next).y * 1.12
+    put3(mut state, at + BURN + 7, next.times(speed))
+    current
+}
+
+priv fn commit_order(mut state: [f32], me: Track, enemy: Track, t: f32, mode: f32,
+    avoidance: rayframe.Vec3) {
+    let at = slot(me.core)
+    let course = if mode == 0.0 { me.forward } else { intercept_course(me, enemy, mode) }
+    let current = if role(me.core) == 0 {
+        fighter_order(mut state, me, t, course.plus(avoidance), mode)
+    } else {
+        let previous = burn(state, me.core, t)
+        if state[at + SCALE] == 0.0 { state[at + SCALE] = hull_scale(patrol(me.core, t, copies(state))) }
+        let range: f32 = if me.core >= 78 { 3.45 } else { 0.94 }
+        put3(mut state, at + BURN + 7, limit(course, 1.0).times(range))
+        previous
+    }
+    state[at + BURN] = t
+    put3(mut state, at + BURN + 1, current.point)
+    put3(mut state, at + BURN + 4, current.drift)
+    put3(mut state, at + LAST_POSITION, me.point)
+    put3(mut state, at + SPEED, me.velocity)
+    state[at + LOCK] = if mode == 0.0 { 0.0 } else { (enemy.core + 1).to_f32() }
+    state[at + INTENT] = mode
+    state[at + WARD] = if mode == SCREEN { (enemy.lock + 1).to_f32() } else { 0.0 }
+}

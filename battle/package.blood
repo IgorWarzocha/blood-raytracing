@@ -1,6 +1,6 @@
 Package {
     name: "battle"
     caps: []
-    deps: [Dep { name: "rayframe" }]
-    ffi: Ffi { symbols: ["battle_frame", "battle_hit", "battle_model"] }
+    deps: [Dep { name: "rayframe" }, Dep { name: "pilot" }]
+    ffi: Ffi { symbols: ["battle_frame", "battle_hit", "battle_model", "battle_status"] }
 }

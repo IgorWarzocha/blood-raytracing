@@ -1,0 +1,36 @@
+namespace battle
+
+// Expose the last decision, not a new inference or a view into pilot memory.
+// A query can select any attached module. Index 65535 requests totals only.
+@export("battle_status")
+pub fn battle_status(index: u32, state: [f32], mut out: [f32]) -> u32 {
+    if out.len() < 10 || state.len() <= FLEET_MARKER { return 0 }
+    let selected = index.to_u64()
+    if selected != 65535 && selected >= module_count(state) { return 0 }
+    for i in 0..3 { out[i] = 0.0 }
+    for core in 0..module_count(state) {
+        if state[slot(core)] != 0.0 || parent(core, state) != core { continue }
+        let mode = state[slot(core) + INTENT]
+        if mode == PRESS { out[0] += 1.0 }
+        if mode == SCREEN { out[1] += 1.0 }
+        if mode == EVADE { out[2] += 1.0 }
+    }
+    out[3] = state[FIRED]
+    out[4] = state[HITS]
+    out[5] = state[MISSES]
+    for i in 6..10 { out[i] = -1.0 }
+    if selected != 65535 {
+        let core = parent(selected, state)
+        let at = slot(core)
+        out[6] = core.to_f32()
+        if state[at] == 0.0 {
+            out[7] = state[at + INTENT]
+            // A kill can land in the half second between pilot decisions.
+            let contact_id = state[at + LOCK].to_u64()
+            let ally = state[at + WARD].to_u64()
+            if contact_id != 0 && powered(state, contact_id - 1) { out[8] = (contact_id - 1).to_f32() }
+            if ally != 0 && powered(state, ally - 1) { out[9] = (ally - 1).to_f32() }
+        }
+    }
+    10
+}

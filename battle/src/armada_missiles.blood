@@ -1,95 +1,130 @@
 namespace battle
 
-// A launch persists independently of the firing ship. Every group of
-// three leaves one battery in sequence and follows separate homing arcs.
-// The escort round owns 62200..62204; the barrages use 62210..62690.
+// One bank shared by both fleets. Each live round owns its launch pose,
+// locked module and predicted intercept. A disabled launcher cannot call
+// a shot back, and a dead target cannot pass its lock to a different hull.
 priv const ESCORT_ROUND: u64 = 62200
-priv const ROUNDS: u64 = 120
+priv const ROUNDS: u64 = 160
+priv const SHOT_CURSOR: u64 = 62206
+priv const FIRED: u64 = 65526
+priv const HITS: u64 = 65527
+priv const MISSES: u64 = 65528
 
-priv fn round_slot(round: u64) -> u64 { ESCORT_ROUND + 10 + 4 * round }
+priv const BORN: u64 = 1
+priv const ARRIVAL: u64 = 2
+priv const MUZZLE: u64 = 3
+priv const MARK: u64 = 6
+priv const SOURCE: u64 = 9
+priv const PART: u64 = 10
+priv const HOMING: u64 = 11
+priv const TIP: u64 = 12
+priv const NEXT_TIP: u64 = 15
+priv const UPDATED: u64 = 18
+priv const MAX_TRAVEL: u64 = 19
 
-priv fn launch_time(round: u64) -> f32 {
-    let wave = (round / 3).to_f32()
-    8.12 + wave * 3.81 + (wave * 1.9).sin() * 0.46 + (round % 3).to_f32() * 0.153
-}
+priv fn round_slot(i: u64) -> u64 { 62210 + 20 * i }
 
-priv fn duration(round: u64) -> f32 {
-    1.53 + 0.18 * (round % 3).to_f32() + 0.15 * (round.to_f32() * 1.73).sin()
-}
-
-priv fn target_core(round: u64, state: [f32]) -> u64 {
-    let wave = round / 3
-    let group = wave % 4
-    let rank = wave / 4
-    // Every fifth spread includes a heavy warhead aimed at a cruiser.
-    if wave % 5 == 2 && round % 3 == 2 {
-        return 78 + group * 15 + (wave / 5 + 2) % 5
-    }
-    let n = copies(state)
-    138 + group * 3 * n + (rank * 5 + group * 7 + round % 3) % n
-}
-
-priv fn warhead(state: [f32], round: u64, u: f32) -> rayframe.Vec3 {
-    let start = rayframe.read3(state, round_slot(round) + 1)
-    let core = target_core(round, state)
-    let arrival = launch_time(round) + duration(round)
-    let target = module_pose(state, core, arrival).point(pivot(model_id(core, state)))
-    let fan = round.to_f32() * 2.39
-    let offset = v(3.4 * fan.sin(), 6.1 * fan.cos(), -5.3 + fan.sin() * 1.7)
-    start.plus(target.minus(start).times(u)).plus(offset.times(4.0 * u * (1.0 - u)))
-}
-
-priv fn launch(mut state: [f32], round: u64, born: f32) {
-    let at = round_slot(round)
-    state[at] = -1.0
-    if !powered(state, target_core(round, state)) { return }
-    let wave = round / 3
-    let opposite = (wave % 4) ^ 1
-    for offset in 0..5 {
-        let source = 78 + opposite * 15 + (wave + offset) % 5
-        let (mount, socket) = line_gun(source, opposite, round % 2)
-        if !powered(state, mount) { continue }
-        let origin = module_pose(state, source, born).point(socket)
-        put3(mut state, at + 1, origin)
+priv fn launch(mut state: [f32], source: u64, part: u64, muzzle: rayframe.Vec3,
+    aim: rayframe.Vec3, t: f32, duration: f32, guided: bool) -> bool {
+    for i in 0..ROUNDS {
+        let index = (state[SHOT_CURSOR].to_u64() + i) % ROUNDS
+        let at = round_slot(index)
+        if state[at] != 0.0 { continue }
+        state[SHOT_CURSOR] = ((index + 1) % ROUNDS).to_f32()
         state[at] = 1.0
-        return
-    }
-}
-
-priv fn advance_barrages(mut state: [f32], t: f32) {
-    for round in 0..ROUNDS {
-        let at = round_slot(round)
-        if state[at] < 0.0 { continue }
-        let born = launch_time(round)
-        if born > t { break }
-        if state[at] == 0.0 { launch(mut state, round, born) }
-        let arrival = born + duration(round)
-        if state[at] != 1.0 || t < arrival { continue }
-        state[at] = -1.0
-        let core = target_core(round, state)
-        if !powered(state, core) { continue }
-        let hit = warhead(state, round, 1.0)
-        let delta = hit.minus(warhead(state, round, 0.999))
-        sever(mut state, core, arrival, hit, delta.times(1.0 / std.num.max(0.0001, delta.length())))
-    }
-}
-
-priv fn missile_trails(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
-    for round in 0..ROUNDS {
-        if state[round_slot(round)] != 1.0 || !powered(state, target_core(round, state)) { continue }
-        let u = (t - launch_time(round)) / duration(round)
-        let tip = warhead(state, round, u)
-        let color = if (round / 3) % 2 == 0 { v(1.0, 0.23, 0.055) } else { v(0.09, 0.53, 1.0) }
-        let width = std.num.clamp(tip.z * 0.0019, 0.038, 0.21)
-        f.segment(mut out, start: tip, end: tip, radius: width * 1.42, color: color, brightness: 19.0)
-        for j in 1..8 {
-            let fade = 1.0 - j.to_f32() / 8.0
-            let back = std.num.max(0.0, u - 0.017 * j.to_f32())
-            let tail = warhead(state, round, back)
-            f.segment(mut out, start: tip, end: tail, radius: width * fade,
-                color: color, brightness: 8.0 * fade)
-            tip = tail
-            if back == 0.0 { break }
+        state[at + BORN] = t
+        state[at + ARRIVAL] = t + duration
+        put3(mut state, at + MUZZLE, muzzle)
+        put3(mut state, at + MARK, aim)
+        state[at + SOURCE] = source.to_f32()
+        state[at + PART] = part.to_f32()
+        state[at + HOMING] = if guided { 1.0 } else { 0.0 }
+        if guided {
+            state[at + MAX_TRAVEL] = 1.55 + 0.2 * aim.minus(muzzle).length() / duration
+            plot(mut state, at, t, muzzle)
         }
+        state[FIRED] += 1.0
+        return true
+    }
+    false
+}
+
+// The gunner checks this same trajectory before releasing the rail.
+priv fn rocket_step(source: u64, offset: rayframe.Vec3, duration: f32, left: f32) -> rayframe.Vec3 {
+    let angle = source.to_f32() * 2.39
+    let arc = v(3.4 * angle.sin(), 5.2 * angle.cos(), -2.7)
+    let lift = 0.5 * (left - 0.125) / (duration * duration)
+    offset.times(0.125 / left).plus(arc.times(lift))
+}
+
+// The motor can only cover a bounded distance on each guidance update.
+// Cut thrust for the last three steps, giving the defender room to jink.
+priv fn plot(mut state: [f32], at: u64, t: f32, tip: rayframe.Vec3) {
+    let left = state[at + ARRIVAL] - t
+    let duration = state[at + ARRIVAL] - state[at + BORN]
+    let part = state[at + PART].to_u64()
+    let aim = rayframe.read3(state, at + MARK)
+    if t > state[at + BORN] && left >= 0.375 && powered(state, part) {
+        let core = parent(part, state)
+        let mark = module_pose(state, part, t).point(pivot(model_id(part, state)))
+        let speed = rayframe.read3(state, slot(core) + SPEED)
+        aim = mark.plus(speed.times(left))
+        put3(mut state, at + MARK, aim)
+    }
+    let change = rocket_step(state[at + SOURCE].to_u64(), aim.minus(tip), duration, left)
+    let next = tip.plus(limit(change, state[at + MAX_TRAVEL]))
+    put3(mut state, at + TIP, tip)
+    put3(mut state, at + NEXT_TIP, next)
+    state[at + UPDATED] = t
+}
+
+priv fn impact(mut state: [f32], at: u64, end: rayframe.Vec3, from: rayframe.Vec3, t: f32) -> bool {
+    let part = state[at + PART].to_u64()
+    if !powered(state, part) { return false }
+    let core = parent(part, state)
+    let pose = module_pose(state, part, t)
+    let center = pose.point(pivot(model_id(part, state)))
+    let gap = end.minus(center)
+    let axis = unit(pose.point(v(0.0, 0.0, 1.0)).minus(pose.point(v(0.0, 0.0, 0.0))))
+    let axial = gap.dot(axis)
+    let scale = state[slot(core) + SCALE]
+    let radius = scale * (if part == core { 1.18 } else { 0.88 }) + 0.045
+    // The hull is longer along local Z. Test the actual current pose, not
+    // the predicted point where the pilot hoped to find the target.
+    if gap.dot(gap) - 0.86 * axial * axial > radius * radius { return false }
+    let source = state[at + SOURCE].to_u64()
+    let force: f32 = if state[at + HOMING] != 0.0 { 0.96 }
+        else if role(source) == 0 { 0.22 } else { 0.5 }
+    let armor: f32 = match role(core) { 0 => 1.0, 1 => 3.0, _ => 12.0 }
+    let wear = slot(part) + WEAR
+    state[wear] += force / (armor * (if core == part { 1.0 } else { 0.65 }))
+    let impulse = unit(end.minus(from))
+    if state[wear] >= 1.0 { sever(mut state, part, t, end, impulse) }
+    else { kick(mut state, core, t, impulse.times(force * 0.38 / armor)) }
+    true
+}
+
+priv fn advance_rounds(mut state: [f32], t: f32) {
+    for i in 0..ROUNDS {
+        let at = round_slot(i)
+        if state[at] == 0.0 { continue }
+        let arrival = state[at + ARRIVAL]
+        if state[at] != 1.0 {
+            if t >= arrival + 0.375 { state[at] = 0.0 }
+            continue
+        }
+        let guided = state[at + HOMING] != 0.0
+        if t < arrival {
+            if guided {
+                let tip = rayframe.read3(state, at + NEXT_TIP)
+                plot(mut state, at, t, tip)
+            }
+            continue
+        }
+        let end = rayframe.read3(state, at + (if guided { NEXT_TIP } else { MARK }))
+        let from = rayframe.read3(state, at + (if guided { TIP } else { MUZZLE }))
+        let hit = impact(mut state, at, end, from, arrival)
+        state[at] = if hit { 2.0 } else { -1.0 }
+        state[if hit { HITS } else { MISSES }] += 1.0
     }
 }
