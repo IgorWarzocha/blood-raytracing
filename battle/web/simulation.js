@@ -10,6 +10,8 @@ export async function battle(bytes, fleet = 256) {
   const frames = frameSource(e,e.battle_frame)
   const state = e.blood_alloc(stateLength*4,16) >>> 0
   if (!state) throw Error('Could not allocate simulation state')
+  const out = e.blood_alloc(40,16) >>> 0
+  if (!out) throw Error('Could not allocate pilot status')
   const buffer = new Float32Array(capacity)
   let scene, shots = []
   function reset(size = fleet) {
@@ -21,9 +23,27 @@ export async function battle(bytes, fleet = 256) {
     shots = []
     scene = null
   }
+  function status(index = 65535) {
+    if (!Number.isInteger(index) || index<0 || index>65535) return null
+    if (e.battle_status(index,state,stateLength,out,10)!==10) return null
+    const [attack,cover,evade,shots,hits,misses,core,mode,contact,ally] =
+      new Float32Array(e.memory.buffer,out,10)
+    return {attack,cover,evade,shots,hits,misses,core,mode,contact,ally}
+  }
   reset()
   return {
-    models, reset,
+    models, reset, status,
+    pilotAt(camera,aspect,x,y) {
+      if (!scene) return null
+      const {packet} = scene
+      const {index} = pick(models,packet,camera,aspect,x,y)
+      if (index<0 || packet[15+16*index]) return null
+      const pilot = status(index)
+      if (!pilot || pilot.mode<0) return null
+      const i = 4+16*pilot.core
+      const radius = models[packet[i+3]].radius*packet[i+7]
+      return {core:pilot.core,radius}
+    },
     step(time) {
       const frame = frames.read(time,state,stateLength)
       shots = shots.filter(s => time-s.time < .14)
@@ -46,6 +66,7 @@ export async function battle(bytes, fleet = 256) {
     },
     destroy() {
       frames.destroy()
+      e.blood_free(out,40)
       e.blood_free(state,stateLength*4)
     }
   }

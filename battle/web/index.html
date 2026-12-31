@@ -27,11 +27,16 @@ button:active { background:#ffffff35 }
 svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round }
 [hidden] { display:none }
 .idle nav:not(:focus-within):not(:hover) { opacity:0; pointer-events:none }
-#meter { left:16px; top:max(16px,env(safe-area-inset-top)); padding:11px 14px; pointer-events:none; white-space:pre;
+#meter { left:16px; top:max(16px,env(safe-area-inset-top)); padding:11px 14px; pointer-events:none; white-space:pre-wrap;
+  max-width:calc(100vw - 32px);
   font:12px/1.65 ui-monospace,monospace; color:#ced8ed; font-variant-numeric:tabular-nums }
 #meter::first-line { font-size:13px; color:white; font-weight:650 }
 #notice,#error { padding:10px 16px; left:50%; transform:translateX(-50%); text-align:center }
-#notice { top:16px; pointer-events:none }
+#notice { top:max(16px,env(safe-area-inset-top)); pointer-events:none; width:max-content; max-width:94vw }
+@media(max-width:850px) {
+  #meter:not([hidden]) + #notice { top:auto; bottom:calc(88px + env(safe-area-inset-bottom)) }
+}
+@media(max-height:420px) { #meter { top:6px; padding:6px 10px; line-height:1.35 } }
 #error { top:38%; white-space:pre-wrap; max-width:32rem; width:90%; user-select:text }
 #loading { position:fixed; inset:0; display:grid; place-items:center; letter-spacing:.05em; color:#dbe6f4 }
 #loading[hidden] { display:none }
@@ -40,7 +45,7 @@ svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.65
 </style>
 </head>
 <body>
-<main id="stage" tabindex="0" aria-label="Orbital battle. Drag to orbit, scroll to zoom, click a ship to fire. Enter fires straight ahead.">
+<main id="stage" tabindex="0" aria-keyshortcuts="P C G Enter" aria-label="Orbital battle. Drag to orbit, scroll to zoom, click a ship to fire. Enter fires straight ahead. Shift+click a ship to follow it or press P for the ship at centre. C switches cameras. G shows pilot orders.">
 <canvas role="img" aria-label="Armoured ships exchange fire above a planet at sunrise."></canvas>
 </main>
 <div id="loading" role="status">Loading fleet…</div>

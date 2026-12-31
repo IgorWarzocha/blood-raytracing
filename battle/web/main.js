@@ -13,7 +13,7 @@ const meter = performanceMeter(state)
 const bench = query.has('benchmark')
 const samples = {frames:[],gpu:[],backends:[]}
 let canvas = document.querySelector('canvas')
-let sim, scene, sky, shaders, view, keys, sync
+let sim, scene, sky, shaders, view, keys, ui
 let time = 0, last = 0, reset = true, settle = 8, animation, stopped = false
 let size = [], aspect = 1
 
@@ -37,6 +37,15 @@ const actions = {
   rays() { state.rays = state.rays==='auto' ? 0 : state.rays===3 ? 'auto' : state.rays+1; invalidate() },
   replay() { time = 0; sim.reset(state.fleet); state.rig.select(0); invalidate() },
   fleet() { state.fleet = state.fleet === 512 ? 256 : 512; actions.replay() },
+  follow(x,y) {
+    if (!view || stopped) return
+    const pilot = sim.pilotAt(view,aspect,x,y)
+    if (!pilot) return ui.announce('No active ship there')
+    state.rig.follow(pilot)
+    ui.sync()
+    ui.announce(state.rig.name+' · C for Wide')
+    invalidate()
+  },
   fire(x,y) {
     if (!view || stopped) return
     sim.fire(view,aspect,x,y)
@@ -86,7 +95,7 @@ async function recover(error) {
   await graphics('webgl')
   stopped = false
   last = 0
-  sync()
+  ui.sync()
   invalidate()
   animation = requestAnimationFrame(tick)
 }
@@ -99,7 +108,7 @@ function record(now) {
     return {id:p[j+3], offset:Math.hypot(p[j]-p[20],p[j+1]-p[21],p[j+2]-p[22])}
   })
   samples.frames.push({now,time,size,rays:state.renderer.rays,damage:scene.destroyed,escort,
-    ships:state.fleet,modules:p[1],effects:p[2]})
+    pilot:sim.status(state.rig.core),ships:state.fleet,modules:p[1],effects:p[2]})
 }
 
 function tick(now) {
@@ -121,7 +130,7 @@ function tick(now) {
       if (bench) record(now)
       get('loading').hidden = true
     }
-    if (scene) meter.update(now,canvas,size,scene)
+    if (scene) meter.update(now,canvas,size,scene,sim)
     animation = requestAnimationFrame(tick)
   } catch (error) {
     report(error)
@@ -144,13 +153,13 @@ async function start() {
   sim = await battle(wasm,state.fleet)
   if (/^[0-3]$/.test(query.get('rays'))) state.rays = Number(query.get('rays'))
   await graphics(query.get('backend') ?? 'auto')
-  keys = flightControls(stage,state.rig,actions.fire,() => { settle = 8 })
+  keys = flightControls(stage,state.rig,actions,() => { settle = 8 })
   resize()
   window.addEventListener('resize',resize)
   document.addEventListener('visibilitychange',() => { last = 0; invalidate() })
-  sync = controls(actions,state)
+  ui = controls(actions,state)
   reduced.addEventListener('change',e => {
-    if (e.matches) { state.paused = true; sync(); invalidate() }
+    if (e.matches) { state.paused = true; ui.sync(); invalidate() }
   })
   if (bench) window.benchmark = {...samples,backend:state.renderer.backend,vendor:state.renderer.vendor}
   animation = requestAnimationFrame(tick)

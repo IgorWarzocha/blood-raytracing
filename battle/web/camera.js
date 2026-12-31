@@ -19,8 +19,17 @@ export class Camera {
 
   select(index) {
     this.index = index % rigs.length
-    const {name,yaw,pitch,radius} = rigs[this.index]
-    Object.assign(this,{name,yaw,pitch,radius})
+    this.mount(rigs[this.index])
+  }
+
+  follow({core,radius}) {
+    this.index = -1 // Next camera is Wide.
+    this.mount({name:'Pilot #'+core,core,chase:true,yaw:-.21,pitch:-.19,radius:radius*2.8})
+  }
+
+  mount({name,yaw,pitch,radius,core,chase,sweep,target}) {
+    Object.assign(this,{core,chase,sweep,target,name,yaw,pitch,radius})
+    this.trackedAt = undefined
     this.heading = 0
     this.climb = 0
     this.offset = [0,0,0]
@@ -37,14 +46,18 @@ export class Camera {
 
   update(packet, time, aspect, keys, dt) {
     const {index,offset} = this
-    const {core,chase,sweep} = rigs[index]
-    const target = core === undefined ? rigs[index].target : position(packet,core)
-    if (chase && !packet[19+16*core]) {
+    const {core,chase,sweep} = this
+    const target = core === undefined ? this.target : position(packet,core)
+    if (chase && !packet[15+16*core]) {
       // Follow the drive axis until impact, then coast alongside the debris
       // without inheriting the wreck's spin.
       const i = 16+16*core
-      this.heading = Math.atan2(packet[i],packet[i+2])
-      this.climb = Math.asin(clamp(packet[i+1],-1,1))*.68
+      // Use simulation time so paused frames stay still. Turn across ±π by the short arc.
+      const blend = this.trackedAt === undefined ? 1 : 1-Math.exp(-12*(time-this.trackedAt))
+      const turn = Math.atan2(packet[i],packet[i+2])-this.heading
+      this.heading += Math.atan2(Math.sin(turn),Math.cos(turn))*blend
+      this.climb += (Math.asin(clamp(packet[i+1],-1,1))*.68-this.climb)*blend
+      this.trackedAt = time
     }
     const swing = Math.sin(time*.18)*(index && !chase ? .46 : .125)
     const yaw = this.yaw + this.heading + (sweep ? sweep*time : swing)
@@ -65,7 +78,7 @@ export class Camera {
   }
 }
 
-export function flightControls(screen, camera, fire, changed) {
+export function flightControls(screen, camera, {fire,follow}, changed) {
   const keys = new Set()
   window.addEventListener('keydown',e => {
     if (!e.ctrlKey && !e.metaKey && !e.altKey) keys.add(e.code)
@@ -82,7 +95,7 @@ export function flightControls(screen, camera, fire, changed) {
     if (e.button !== 0) return
     screen.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId,e)
-    drag = {x:e.clientX,y:e.clientY,moved:fingers.size>1}
+    drag = {x:e.clientX,y:e.clientY,follow:e.shiftKey,moved:fingers.size>1}
     screen.focus({preventScroll:true})
   })
   screen.addEventListener('pointermove',e => {
@@ -98,7 +111,8 @@ export function flightControls(screen, camera, fire, changed) {
   screen.addEventListener('pointerup',e => {
     if (!fingers.delete(e.pointerId) || drag.moved) return
     const rect = screen.getBoundingClientRect()
-    fire(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height)
+    const action = drag.follow || e.shiftKey ? follow : fire
+    action(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height)
   })
   screen.addEventListener('lostpointercapture',e => fingers.delete(e.pointerId))
   screen.addEventListener('wheel',e => {

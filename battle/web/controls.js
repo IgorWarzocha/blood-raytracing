@@ -42,11 +42,11 @@ export function controls(actions, state) {
     get('play').innerHTML = state.paused ? '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>' : pauseIcon
     name('slow','Quarter speed (Z)',state.speed < 1)
     name('replay','Restart battle (R)')
-    name('camera','Switch camera (C) · '+state.rig.name)
+    name('camera',state.rig.name+' · Switch camera (C) · Shift+click a ship or press P to follow at centre')
     name('fleet','Restart with '+(state.fleet === 512 ? 256 : 512)+' ships (B)',state.fleet === 512)
     name('fire','Fire at centre (Enter)')
     name('rays','Switch ray tracing (T) · '+rayNames[state.rays])
-    name('stats','Performance (G)',!get('meter').hidden)
+    name('stats','Performance and pilots (G)',!get('meter').hidden)
     name('full',document.fullscreenElement ? 'Exit fullscreen (F)' : 'Fullscreen (F)')
     get('rays').hidden = state.renderer.backend !== 'WebGPU'
     get('full').hidden = !document.fullscreenEnabled
@@ -63,8 +63,13 @@ export function controls(actions, state) {
     })
   }
   window.addEventListener('keydown',e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing) return
     if (e.target instanceof HTMLButtonElement && (e.code==='Space' || e.code==='Enter')) return
+    if (e.code==='KeyP') {
+      e.preventDefault()
+      actions.follow(0,0)
+      return
+    }
     const button = keys.get(e.code)
     if (button && !button.hidden) {
       e.preventDefault()
@@ -76,7 +81,23 @@ export function controls(actions, state) {
   document.addEventListener('pointerdown',reveal)
   document.querySelector('nav').hidden = false
   sync()
-  return sync
+  return {sync,announce}
+}
+
+const classes = {
+  0:'Flagship',6:'Dreadnought',12:'Strike',15:'Interceptor',18:'Ring carrier',24:'Cathedral',
+  30:'Flight deck',33:'Hammer',36:'Collector',39:'Manta',42:'Racer',45:'Dart',48:'Gunship',51:'Drone'
+}
+const orders = ['Patrol','Attack','Cover','Evade']
+
+export function pilotRows(packet,{attack,cover,evade,core,mode,contact,ally}) {
+  const ship = index => classes[packet[7+16*index]]+' #'+index
+  const rows = ['Attack '+attack+' · Cover '+cover+' · Evade '+evade]
+  if (core<0) return rows
+  rows.push(ship(core)+' · '+(mode<0 ? 'Wreck' : orders[mode]))
+  if (ally>=0) rows.push('Protecting '+ship(ally))
+  if (contact>=0) rows.push((mode===3 ? 'Threat ' : 'Target ')+ship(contact))
+  return rows
 }
 
 export function performanceMeter(state) {
@@ -85,9 +106,15 @@ export function performanceMeter(state) {
   let start = 0, frames = 0
   return {
     sample({gpu}) { times.push(gpu) },
-    update(now, canvas, size, {destroyed,packet}) {
+    update(now, canvas, size, {destroyed,packet}, sim) {
       frames++
-      if (now-start<550) return
+      if (now-start<550 && (node.hidden || node.textContent)) return
+      if (node.hidden) {
+        node.textContent = ''
+        frames = times.length = 0
+        start = now
+        return
+      }
       const {backend, timed} = state.renderer
       const fps = (frames*1000/(now-start)).toFixed(0)
       const gpu = times.length ? times.sort((a,b) => a-b)[times.length>>1].toFixed(2)+' ms' : '—'
@@ -96,7 +123,8 @@ export function performanceMeter(state) {
         size.join('×')+' → '+canvas.width+'×'+canvas.height,
         rayNames[state.renderer.rays],
         state.fleet+' ships · '+packet[1]+' modules',
-        destroyed+' detached']
+        destroyed+' detached',
+        ...pilotRows(packet,sim.status(state.rig.core))]
       node.textContent = rows.join('\n')
       start = now
       frames = times.length = 0
