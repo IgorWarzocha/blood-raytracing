@@ -59,7 +59,13 @@ priv fn rows(ships: [Ship], scene: u64) -> str {
 
 pub fn main() fails { std.sys.IoError } {
     provide { std.sys.Host } {
-        let evaluate = std.os.args().len() > 0
+        let args = std.os.args()
+        if args.len() > 0 && args[0] == "replay" {
+            std.sys.Stdio.write_out(battle.replay(256))?
+            std.sys.Stdio.write_out(battle.replay(512))?
+            return
+        }
+        let evaluate = args.len() > 0
         let report = Report {}
         let sizes: [u64;2] = [54, 118]
         for scene in 0..48 {

@@ -30,3 +30,13 @@ On 6,144 held-out decisions, mean teacher utility was **0.2302** for the exporte
 
 Encounter CSV SHA-256 on Linux x86-64 with Blood 0.0.28 build de7e0ab5:
 `c969904847bd8d5692877daa1b39fbada4941295f03d76bdceba44371c1437c0`.
+
+## Check the current pilots in flight
+
+Run `tools/train-pilot --replay` without a Blood ML clone to evaluate the checked-in weights. Training also runs this check after export. Neither run uses replay results to choose weights.
+
+Each fleet size flies one deterministic battle. Every ninth tick, the evaluator takes a snapshot just before the next watch issues orders. It samples 32 watches over 36 seconds, rotating through all four watches equally. Each pilot due to act flies two orders from the same position, velocity and damage state: its game decision and a direct attack on the nearest opponent. Both use the game's steering and collision avoidance.
+
+At 0.25 and 0.5 seconds, the evaluator compares both paths with the same opponents from the continuing battle. It skips pilots destroyed in the replay. **In arc** counts windows where the pilot still has a live target within its weapon arc and range. **Incoming** counts enemy locks with that same opportunity against the pilot. Several enemies can threaten one pilot in a window. Higher outgoing and lower incoming counts are preferable.
+
+The check measures geometry from hull centres. It ignores weapon cooldowns, obstructions and whether a shot would hit. Opponents react to the game pilot, not to the alternative path. This tests one order at a time, not how two competing fleets would finish a battle.

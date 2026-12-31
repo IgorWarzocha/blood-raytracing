@@ -3,14 +3,16 @@ set -euo pipefail
 
 # Build in a disposable workspace. Never load the user's Blood store or
 # run files from an uncommitted trainer checkout.
-repo=${1:?usage: tools/train-pilot PATH_TO_BLOOD_ML}
+repo=${1:?usage: tools/train-pilot PATH_TO_BLOOD_ML or --replay}
 revision=f9f145380d5cdf5956f91cb31233c4050249dc02
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 unset BLOOD_DB
-git -C "$repo" archive "$revision" trainer template | tar -x -C "$tmp"
-(cd "$tmp/trainer" && blood build -o ../fit)
+if [[ $repo != --replay ]]; then
+    git -C "$repo" archive "$revision" trainer template | tar -x -C "$tmp"
+    (cd "$tmp/trainer" && blood build -o ../fit)
+fi
 
 cd "$tmp"
 for name in pilot battle rayframe; do
@@ -18,10 +20,15 @@ for name in pilot battle rayframe; do
     cp -R "$root/$name/package.blood" "$root/$name/src" "$name/"
 done
 mkdir academy
+cp "$root"/academy/replay/windows.blood battle/src/
 cp "$root"/academy/*.blood academy/
 echo 'Workspace { members: ["rayframe", "battle", "pilot", "academy"] }' >workspace.blood
 
 blood build academy -o sample
+if [[ $repo == --replay ]]; then
+    ./sample replay
+    exit
+fi
 features=range,facing,threat,closing,crossing,role,enemy_role,health,enemy_health,pressure,focus,hunting,rescue,locked
 targets=press,screen,evade
 echo "scene,$features,$targets" > encounters.csv
@@ -38,8 +45,9 @@ sed '/^priv const N_H:/d; /priv const CHECK_/d; s/namespace engine/namespace pil
     out/engine/model.blood >pilot/src/model.blood
 blood test pilot
 blood check academy pilot
-blood lint academy pilot
+blood lint academy pilot battle/src/windows.blood
 blood build academy -o sample
 ./sample evaluate
+./sample replay
 grep -E '"(dataset_sha256|rows|selected_hidden|parameters)"' out/metrics.json
 cp pilot/src/{predict,model}.blood "$root/pilot/src/"
