@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080d16">
+<meta name="description" content="Rayframe is a proof of concept for real-time ray tracing in Blood and WebGPU. Fly through Low Orbit or try the renderer in your own scene.">
+<title>Rayframe · Low Orbit</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme:dark; background:#080d16; color:white; font:14px system-ui,sans-serif }
+body { margin:0; height:100dvh; display:grid; grid-template-rows:auto 1fr }
+header, nav, a, h1 { display:flex; align-items:center }
+header { padding: max(5px,env(safe-area-inset-top)) max(12px,3vw); border-bottom:1px solid #273444; justify-content:space-between; flex-wrap:wrap }
+h1 { font-size:1.2rem; letter-spacing:-.04em; margin:0; gap:9px }
+svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round }
+h1 svg { color:#61e4fb; width:26px; height:26px }
+nav { gap:clamp(0px,1vw,16px); flex-wrap:wrap }
+a { min-height:44px; padding:0 10px; color:#d5e1ef; text-decoration:none; gap:7px; font-weight:500 }
+a:hover, a:focus-visible { color:#7ce8ff; background:#152435; border-radius:6px }
+iframe { display:block; border:0; width:100%; height:100%; min-height:0 }
+@media (max-width:580px) { a span { display:none } a { padding:0 12px } }
+</style>
+</head>
+<body>
+<header>
+<h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 12 3l9 15H3Zm-1 3 10-9 10 9"/></svg>Rayframe</h1>
+<nav aria-label="Framework and demo">
+<a href="https://github.com/IgorWarzocha/blood-raytracing/blob/main/rayframe/INTEGRATION.md" aria-label="Integration guide" title="Integration guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><span>Integration guide</span></a>
+<a href="https://github.com/IgorWarzocha/blood-raytracing" aria-label="Source on GitHub" title="Source on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><span>Source</span></a>
+<a href="low-orbit.html" download="Low Orbit.html" aria-label="Download Low Orbit" title="Download Low Orbit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>Download</span></a>
+<a href="low-orbit.html" aria-label="Open demo in full window" title="Open demo in full window"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></a>
+</nav>
+</header>
+<iframe title="Low Orbit space battle" src="low-orbit.html" allowfullscreen></iframe>
+</body>
+</html>
