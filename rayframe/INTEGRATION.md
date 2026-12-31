@@ -1,5 +1,9 @@
 # Rayframe in a browser game
 
+[Play Low Orbit](https://igorwarzocha.github.io/blood-raytracing/) · [Download the offline demo](https://igorwarzocha.github.io/blood-raytracing/low-orbit.html)
+
+Rayframe is a proof of concept for rendering Blood games in the browser. Blood writes meshes and frame data to WebAssembly memory. WebGPU rasterizes the visible surfaces and traces rays for shadows and reflections. WebGL2 keeps the game playable without ray tracing. Low Orbit is the example game.
+
 Copy the `rayframe/` directory into a Blood 0.0.28 workspace alongside the game. It has no package dependencies, host capabilities or runtime dependency on Bloodshot. The game owns time, input, cameras and simulation. Rayframe owns rendering.
 
 ## Minimal game
@@ -85,7 +89,7 @@ Use HTTPS in production. Serve Wasm as `application/wasm` and keep the four shad
 
 - Local coordinates are +X right, +Y up and +Z forward. Use clockwise winding as seen from the camera. Material colors are linear RGB. Roughness ranges from 0 to 1; negative values encode emission gain. Model indices start at zero.
 - Build each mesh once. `Mesh.triangle`, `cap` and `join` write the visible geometry. Add interior `proxy` boxes for cheaper secondary rays. `socket` records a point and radius. The JS model exposes sockets as `attachments` in insertion order, without names. Each model packet holds up to 1,048,576 floats. The combined triangle BVH must contain fewer than 2,097,152 faces.
-- Submit `Frame.instance` or `Frame.module` in ascending model order, then luminous `Frame.segment` lines. Keep instance order stable for motion vectors. A frame holds 65,536 floats: four for the header, 16 per instance, 12 per segment. A zero return means the packet is invalid or did not fit. `frames.read(...args)` appends the output pointer and capacity to the Wasm call. Its view is borrowed until the next call into Wasm.
+- Submit `Frame.instance` or `Frame.module` in ascending model order, then luminous `Frame.segment` lines. Keep instance order stable for motion vectors. A frame holds 262,144 floats: four for the header, 16 per instance, 12 per segment. A zero return means the packet is invalid or did not fit. `frames.read(...args)` appends the output pointer and capacity to the Wasm call. Its view is borrowed until the next call into Wasm.
 - Give every detachable part its own mesh, sharing the intact object's local frame. After a hit, use `Transform.coast` with that part's local pivot, world velocity and angular velocity. `.Offline` kills power without breaking the joint. `.Detached` also records separation. The battle's impact rules live in `battle/src/damage.blood`, outside the renderer.
 - `pick(models, packet, camera, aspect, x, y)` tests actual triangles. Use normalized screen coordinates from −1 to +1, positive Y up. The result includes world point, unit direction, distance and packet instance index (−1 on a miss).
 - Set the canvas backing size, including any desired device pixel ratio. The camera takes `eye`, `direction`, optional `up`, vertical `fov` in radians, `near` and `time` in seconds. Supply an optional equirectangular `ImageBitmap` as `sky` when creating the renderer. Per draw, `lights` accepts a sun direction, power, color, ambient strength, optional panel weathering and up to four point lights with position, color and intensity.
@@ -103,7 +107,7 @@ From the original project root, run `node tools/build.mjs` with Blood 0.0.28, No
 blood run --release tools/sky.blood | magick -size 7168x3584 -depth 8 rgb:- -quality 87 battle/web/orbit.webp
 ```
 
-The battle opens with 256 ships. Press B to restart with 512. Shift+click a ship to follow its pilot, or press P to follow the ship at the centre of the screen. G shows the pilot's order, target and any ally under protection, along with fleet totals and performance. Press C to return to the wide view, then C again to cycle through the eight cameras.
+The battle opens with 256 ships. Press B to restart with 512, 1,024 or 2,048 ships, then again to return to 256. Shift+click a ship to follow its pilot, or press P to follow the ship at the centre of the screen. G shows the pilot's order, target and any ally under protection, along with fleet totals and performance. Press C to return to the wide view, then C again to cycle through the eight cameras.
 
 Click a ship to fire, drag to orbit and scroll to zoom. Space pauses, Z switches to quarter speed and R restarts the current fleet. T cycles through the ray modes on WebGPU.
 
