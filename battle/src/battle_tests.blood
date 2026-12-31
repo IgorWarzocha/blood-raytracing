@@ -1,0 +1,26 @@
+namespace battle
+
+test "battle emits grouped fleets before transient effects" {
+    let out: [f32; 2048] = [0.0; 2048]
+    let count = battle_frame(0.0, mut out)
+    assert out[0] == 1.0 && out[1] == 18.0 && out[2] > 0.0
+    assert count == 4 + 16 * 18 + 12 * out[2].to_u32()
+    assert out[4] == -4.0 && out[36] == 8.0
+    let x = out[164]
+    assert battle_frame(0.5, mut out) > 0
+    assert out[164] != x
+    for i in 0..18 {
+        let id = out[7 + i * 16]
+        if i < 2 { assert id == 0.0 }
+        else if i < 4 { assert id == 1.0 }
+        else if i < 11 { assert id == 2.0 }
+        else { assert id == 3.0 }
+    }
+}
+
+test "battle reports invalid time and insufficient space" {
+    let out: [f32; 2048] = [0.0; 2048]
+    assert battle_frame(std.f32.INFINITY, mut out) == 0
+    let short: [f32; 291] = [0.0; 291]
+    assert battle_frame(0.0, mut short) == 0
+}

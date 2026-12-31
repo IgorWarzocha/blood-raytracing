@@ -1,0 +1,76 @@
+namespace rayframe
+
+@derive(Copy)
+pub struct Segment {
+    start: Vec3
+    end: Vec3
+    radius: f32
+    color: Vec3
+    brightness: f32
+}
+
+/// Use one output slice throughout. Submit instances by ascending model ID,
+/// then segments. Only consume the packet if finish returns a nonzero length.
+@derive(Copy)
+pub struct Frame {
+    priv cursor: u64
+    priv instances: u32
+    priv effects: u32
+    priv last_model: u32
+    priv valid: bool
+}
+
+pub fn Frame.new() -> Frame {
+    Frame { cursor: 4, instances: 0, effects: 0, last_model: 0, valid: true }
+}
+
+priv fn block(mut out: [f32], i: u64, v: Vec3, w: f32) {
+    out[i] = v.x
+    out[i + 1] = v.y
+    out[i + 2] = v.z
+    out[i + 3] = w
+}
+
+priv fn Frame.reserve(mut f: Frame, capacity: u64, width: u64) -> bool {
+    f.valid = f.valid && f.cursor + width <= capacity && f.cursor + width <= 32768
+    f.valid
+}
+
+pub fn Frame.instance(mut f: Frame, mut out: [f32], model: u32, t: Transform) {
+    if !f.reserve(out.len(), 16) { return }
+    if f.effects != 0 || model < f.last_model || model > 16777215 ||
+        !finite(t.position) || !finite(t.right) || !finite(t.up) ||
+        !t.scale.is_finite() || t.scale <= 0.0 ||
+        (t.forward.x == 0.0 && t.forward.y == 0.0 && t.forward.z == 0.0) {
+        f.valid = false
+        return
+    }
+    block(mut out, f.cursor, t.position, model.to_f32())
+    block(mut out, f.cursor + 4, t.right, t.scale)
+    block(mut out, f.cursor + 8, t.up, 0.0)
+    block(mut out, f.cursor + 12, t.forward, 0.0)
+    f.cursor += 16
+    f.instances += 1
+    f.last_model = model
+}
+
+pub fn Frame.segment(mut f: Frame, mut out: [f32], s: Segment) {
+    if !f.reserve(out.len(), 12) { return }
+    if !finite(s.start) || !finite(s.end) || !finite(s.color) ||
+        s.color.x < 0.0 || s.color.y < 0.0 || s.color.z < 0.0 ||
+        !s.radius.is_finite() || s.radius <= 0.0 || !s.brightness.is_finite() || s.brightness < 0.0 {
+        f.valid = false
+        return
+    }
+    block(mut out, f.cursor, s.start, s.radius)
+    block(mut out, f.cursor + 4, s.end, 0.0)
+    block(mut out, f.cursor + 8, s.color, s.brightness)
+    f.cursor += 12
+    f.effects += 1
+}
+
+pub fn Frame.finish(f: Frame, mut out: [f32]) -> u32 {
+    if !f.valid || f.cursor > out.len() { return 0 }
+    block(mut out, 0, xyz(1.0, f.instances.to_f32(), f.effects.to_f32()), 0.0)
+    f.cursor.to_u32()
+}

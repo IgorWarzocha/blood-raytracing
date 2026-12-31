@@ -1,0 +1,77 @@
+namespace rayframe
+
+test "one instance and point light fit exactly" {
+    let out: [f32; 32] = [0.0; 32]
+    let f = Frame.new()
+    let p = xyz(1.0, 2.0, 3.0)
+    f.instance(mut out, 7, Transform.facing(p, xyz(0.0, 0.0, 5.0), 0.0, 2.0))
+    f.segment(mut out, start: p, end: p, radius: 0.1, color: p, brightness: 9.0)
+    assert f.finish(mut out) == 32
+    assert out[1] == 1.0 && out[2] == 1.0 && out[7] == 7.0 && out[11] == 2.0
+    assert out[8] == 1.0 && out[13] == 1.0 && out[18] == 1.0
+    assert out[20] == 1.0 && out[26] == 3.0 && out[31] == 9.0
+}
+
+test "short slices do not receive partial records" {
+    let tiny: [f32; 3] = [7.0; 3]
+    let f = Frame.new()
+    assert f.finish(mut tiny) == 0
+    assert tiny[0] == 7.0
+    let short: [f32; 19] = [7.0; 19]
+    let p = xyz(1.0, 0.0, 0.0)
+    f.instance(mut short, 0, Transform.facing(p, p, 0.0, 1.0))
+    assert f.finish(mut short) == 0
+    assert short[4] == 7.0
+}
+
+test "packet limit applies even with extra capacity" {
+    let out: [f32; 32780] = [0.0; 32780]
+    let f = Frame.new()
+    let p = xyz(0.0, 1.0, 0.0)
+    for i in 0..2047 {
+        f.instance(mut out, i.to_u32(), Transform.facing(p, p, 0.0, 1.0))
+    }
+    f.segment(mut out, start: p, end: p, radius: 1.0, color: p, brightness: 1.0)
+    assert f.finish(mut out) == 32768
+    f.segment(mut out, start: p, end: p, radius: 1.0, color: p, brightness: 1.0)
+    assert f.finish(mut out) == 0
+    assert out[32769] == 0.0
+}
+
+test "reject descending models and instances after effects" {
+    let out: [f32; 36] = [0.0; 36]
+    let p = xyz(1.0, 2.0, 3.0)
+    let t = Transform.facing(p, p, 0.3, 1.0)
+    let f = Frame.new()
+    f.instance(mut out, 3, t)
+    f.instance(mut out, 1, t)
+    assert f.finish(mut out) == 0
+    let g = Frame.new()
+    g.segment(mut out, start: p, end: p, radius: 0.1, color: p, brightness: 4.0)
+    g.instance(mut out, 1, t)
+    assert g.finish(mut out) == 0
+}
+
+test "invalid geometry and radiance poison the frame" {
+    let out: [f32; 20] = [0.0; 20]
+    let p = xyz(1.0, 2.0, 3.0)
+    let zero = xyz(0.0, 0.0, 0.0)
+    let f = Frame.new()
+    f.instance(mut out, 0, Transform.facing(p, zero, 0.0, 1.0))
+    assert f.finish(mut out) == 0
+    let g = Frame.new()
+    g.instance(mut out, 0, Transform.facing(p, p, 0.0, -1.0))
+    assert g.finish(mut out) == 0
+    let h = Frame.new()
+    h.segment(mut out, start: p, end: p, radius: 1.0, color: p, brightness: std.f32.NAN)
+    assert h.finish(mut out) == 0
+}
+
+test "local points follow a vertical banked transform" {
+    let up = xyz(0.0, 1.0, 0.0)
+    let t = Transform.facing(up, up, 0.87, 2.0)
+    let nose = t.point(xyz(0.0, 0.0, 5.0))
+    let wing = t.point(xyz(1.0, 0.0, 0.0))
+    assert nose.y == 11.0 && wing.y == 1.0
+    assert (wing.x * wing.x + wing.z * wing.z - 4.0).abs() < 0.0001
+}

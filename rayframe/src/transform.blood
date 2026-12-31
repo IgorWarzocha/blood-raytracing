@@ -1,0 +1,51 @@
+namespace rayframe
+
+@derive(Copy)
+pub struct Vec3 { x: f32, y: f32, z: f32 }
+
+pub fn xyz(x: f32, y: f32, z: f32) -> Vec3 { Vec3 { x, y, z } }
+
+pub fn Vec3.plus(a: Vec3, b: Vec3) -> Vec3 {
+    xyz(a.x + b.x, a.y + b.y, a.z + b.z)
+}
+
+pub fn Vec3.times(a: Vec3, factor: f32) -> Vec3 {
+    xyz(a.x * factor, a.y * factor, a.z * factor)
+}
+
+pub fn Vec3.cross(a: Vec3, b: Vec3) -> Vec3 {
+    xyz(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+
+priv fn Vec3.unit(a: Vec3) -> Vec3 {
+    let length = (a.x * a.x + a.y * a.y + a.z * a.z).sqrt()
+    if length < 0.000001 || !length.is_finite() { return xyz(0.0, 0.0, 0.0) }
+    a.times(1.0 / length)
+}
+
+priv fn finite(a: Vec3) -> bool {
+    a.x.is_finite() && a.y.is_finite() && a.z.is_finite()
+}
+
+@derive(Copy)
+pub struct Transform {
+    priv position: Vec3
+    priv right: Vec3
+    priv up: Vec3
+    priv forward: Vec3
+    priv scale: f32
+}
+
+/// Face local +Z along direction, rolling in radians about that axis.
+pub fn Transform.facing(position: Vec3, direction: Vec3, roll: f32, scale: f32) -> Transform {
+    let forward = direction.unit()
+    let pole = if forward.y.abs() > 0.9999 { xyz(0.0, 0.0, -1.0) } else { xyz(0.0, 1.0, 0.0) }
+    let lateral = pole.cross(forward).unit()
+    let right = lateral.times(roll.cos()).plus(forward.cross(lateral).times(roll.sin()))
+    Transform { position, right, up: forward.cross(right), forward, scale }
+}
+
+pub fn Transform.point(t: Transform, local: Vec3) -> Vec3 {
+    let offset = t.right.times(local.x).plus(t.up.times(local.y)).plus(t.forward.times(local.z))
+    t.position.plus(offset.times(t.scale))
+}

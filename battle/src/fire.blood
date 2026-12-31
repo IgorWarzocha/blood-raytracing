@@ -1,0 +1,63 @@
+namespace battle
+
+priv fn pulse(t: f32, period: f32) -> f32 {
+    t - (t / period).floor() * period
+}
+
+priv fn burst(mut f: rayframe.Frame, mut out: [f32], center: rayframe.Vec3,
+    age: f32, size: f32) {
+    let fade = 1.0 - age
+    let heat = v(1.0, 0.12 + fade * 0.48, 0.03 + fade * 0.12)
+    let radius = size * (0.08 + 0.39 * (3.14 * age).sin())
+    f.segment(mut out, start: center, end: center, radius: radius, color: heat, brightness: 22.0 * fade * fade)
+    for i in 0..11 {
+        let seed = i.to_f32() * 2.4
+        let scatter = v(seed.cos(), seed.sin(), (seed * 3.6).cos() - 0.65)
+        let travel = size * (0.18 + age * (2.3 + (seed * 4.0).sin()))
+        let tip = center.plus(scatter.times(travel))
+        f.segment(mut out, start: tip, end: tip, radius: size * 0.029,
+            color: v(1.0, 0.27, 0.035), brightness: 16.0 * fade * fade)
+    }
+}
+
+priv fn bolt(mut f: rayframe.Frame, mut out: [f32], start: rayframe.Vec3,
+    target: rayframe.Vec3, color: rayframe.Vec3, age: f32, width: f32) {
+    if age < 0.0 || age >= 0.55 { return }
+    let direction = target.plus(start.times(-1.0))
+    let head = std.num.min(1.0, age / 0.41)
+    let tail = std.num.max(0.0, (age - 0.14) / 0.41)
+    f.segment(mut out, start: start.plus(direction.times(tail)), end: start.plus(direction.times(head)),
+        radius: width, color: color, brightness: 14.0)
+}
+
+priv fn crossfire(mut f: rayframe.Frame, mut out: [f32], t: f32,
+    a: rayframe.Transform, b: rayframe.Transform,
+    ally: rayframe.Transform, enemy: rayframe.Transform) {
+    let cyan = v(0.025, 0.64, 1.0)
+    let ember = v(1.0, 0.08, 0.012)
+    let blue = pulse(t + 0.28, 1.74)
+    let red = pulse(t + 0.29, 2.17)
+    let armor = b.point(v(1.35, -0.42, 1.4))
+    let deck = a.point(v(-0.5, 1.08, 1.7))
+    for i in 0..3 {
+        let n = i.to_f32()
+        bolt(mut f, mut out, a.point(v(1.0, -0.24 + n * 0.14, 3.55)), armor,
+            cyan, blue - n * 0.115, 0.034)
+        bolt(mut f, mut out, b.point(v(0.7, 0.57 - n * 0.12, 3.8)), deck,
+            ember, red - n * 0.14, 0.029)
+    }
+    if blue > 0.41 && blue < 1.31 { burst(mut f, mut out, armor, (blue - 0.41) / 0.9, 1.4) }
+    if red > 0.41 && red < 1.31 { burst(mut f, mut out, deck, (red - 0.41) / 0.9, 0.82) }
+    let flak = pulse(t + 0.22, 3.51)
+    if flak < 1.25 {
+        burst(mut f, mut out, v(5.4 + flak, -2.1, 16.0), flak / 1.25, 1.16)
+    }
+    // Long-range fire sweeps diagonally across the gap between salvos.
+    let left = ally.point(v(0.0, 0.0, 5.0))
+    let right = enemy.point(v(0.0, 0.0, 5.0))
+    bolt(mut f, mut out, left, right, cyan, pulse(t + 0.97, 1.74), 0.043)
+    bolt(mut f, mut out, right, left, ember, pulse(t + 1.19, 2.17), 0.042)
+    let chase = pulse(t + 0.12, 1.37)
+    bolt(mut f, mut out, pursuit(t, -1.0).point(v(1.4, 0.0, 4.5)),
+        pursuit(t + 0.48, 1.0).point(v(0.0, -2.4, 1.0)), ember, chase, 0.012)
+}
