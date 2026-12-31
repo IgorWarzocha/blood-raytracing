@@ -1,0 +1,89 @@
+namespace battle
+
+priv fn solar_wing(mut h: rayframe.Mesh, side: f32, broken: bool) {
+    let cells = rayframe.Material { base: v(0.034, 0.105, 0.34), roughness: 0.28 }
+    let faded = rayframe.Material { base: v(0.096, 0.174, 0.39), roughness: 0.36 }
+    block_shape(mut h, brass(), side * 0.51, 0.0, 0.0, 0.9, 0.026, 0.032)
+    for row in sides() {
+        for i in 0..4 {
+            if broken && i >= 3 { continue }
+            let x = side * (0.285 + 0.182 * i.to_f32())
+            let y = 0.115 * row
+            block_shape(mut h, steel(), x, y, 0.0, 0.18, 0.21, 0.012)
+            proxy(mut h, cells, x, y, 0.0, 0.089, 0.103, 0.006)
+            for j in 0..5 {
+                for k in 0..3 {
+                    if broken && i == 2 && j + k >= 4 { continue }
+                    let paint = if (i + 2 * j + 3 * k) % 7 == 0 { faded } else { cells }
+                    block_shape(mut h, paint, x + 0.057 * (k.to_f32() - 1.0),
+                        y + 0.04 * (j.to_f32() - 2.0), 0.0, 0.054, 0.037, 0.016)
+                }
+            }
+        }
+    }
+}
+
+priv fn derelict(mut h: rayframe.Mesh, broken: bool) {
+    for s in sides() { solar_wing(mut h, s, broken && s > 0.0) }
+    rod(mut h, brass(), v(0.0, -0.22, 0.0), v(0.0, 0.21, 0.0), 0.13, 10)
+    proxy(mut h, brass(), 0.0, 0.0, 0.0, 0.09, 0.2, 0.08)
+    for s in sides() {
+        block_shape(mut h, ivory(), 0.0, s * 0.15, 0.0, 0.25, 0.066, 0.24)
+        rod(mut h, steel(), v(s * 0.08, -0.19, 0.0), v(s * 0.16, -0.46, 0.0), 0.008, 5)
+    }
+    block_shape(mut h, red(), 0.0, -0.17, -0.133, 0.05, 0.036, 0.032)
+    // Flared receiving dish, open towards the approach lane.
+    let u = v(1.0, 0.0, 0.0)
+    let w = v(0.0, 0.0, -1.0)
+    let a = circle(v(0.0, 0.19, 0.0), u, w, 0.046, 20)
+    let b = circle(v(0.0, 0.28, 0.0), u, w, 0.235, 20)
+    let c = circle(v(0.0, 0.28, 0.0), u, w, 0.216, 20)
+    h.join(a, b, slate())
+    h.join(b, c, brass())
+    h.join(c, a, ivory())
+    rod(mut h, steel(), v(0.0, 0.2, 0.0), v(0.0, 0.38, 0.0), 0.014, 6)
+}
+
+priv fn refinery(mut h: rayframe.Mesh, twin: bool) {
+    rod(mut h, iron(), v(0.0, -0.84, 0.0), v(0.0, 0.82, 0.0), 0.106, 12)
+    proxy(mut h, iron(), 0.0, 0.0, 0.0, 0.075, 0.8, 0.075)
+    for s in sides() {
+        let y = s * 0.51
+        rod(mut h, orange(), v(0.0, y - 0.093, 0.0), v(0.0, y + 0.093, 0.0), 0.166, 12)
+        block_shape(mut h, ivory(), 0.0, y, 0.0, 0.34, 0.082, 0.34)
+        block_shape(mut h, lamp(), 0.0, y, -0.175, 0.27, 0.025, 0.021)
+        block_shape(mut h, fire(), 0.0, s * 0.84, 0.0, 0.094, 0.066, 0.094)
+        if twin || s < 0.0 { gantry(mut h, s, twin) }
+    }
+    for i in 0..6 {
+        let angle = 1.04719755 * i.to_f32()
+        let x = 0.24 * angle.sin()
+        let z = 0.24 * angle.cos()
+        rod(mut h, slate(), v(x, -0.35, z), v(x, 0.36, z), 0.102, 10)
+        proxy(mut h, slate(), x, 0.0, z, 0.07, 0.35, 0.07)
+        for s in sides() {
+            let y = s * 0.26
+            rod(mut h, brass(), v(x, y - 0.03, z), v(x, y + 0.03, z), 0.112, 10)
+            rod(mut h, steel(), v(x, y, z), v(0.0, y, 0.0), 0.04, 6)
+        }
+    }
+}
+
+priv fn gantry(mut h: rayframe.Mesh, s: f32, twin: bool) {
+    let y: f32 = if twin { 0.1 } else { 0.3 }
+    for side in sides() {
+        block_shape(mut h, brass(), 0.46 * s, y + side * 0.07, 0.0, 0.79, 0.03, 0.062)
+    }
+    for i in 0..6 {
+        let x = s * (0.22 + 0.104 * i.to_f32())
+        let dy: f32 = if i % 2 == 0 { 0.07 } else { -0.07 }
+        rod(mut h, ivory(), v(x, y + dy, 0.0), v(x + s * 0.104, y - dy, 0.0), 0.017, 5)
+    }
+    let tip = s * 0.81
+    block_shape(mut h, orange(), tip, y, 0.0, 0.139, 0.23, 0.14)
+    block_shape(mut h, ice(), tip, y, -0.08, 0.11, 0.046, 0.032)
+    rod(mut h, steel(), v(tip, y, 0.0), v(tip, -0.31, 0.0), 0.022, 6)
+    for side in sides() {
+        rod(mut h, brass(), v(tip, -0.3, 0.0), v(tip + side * 0.08, -0.41, 0.0), 0.027, 6)
+    }
+}

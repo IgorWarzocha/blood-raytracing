@@ -1,0 +1,40 @@
+namespace battle
+
+test "terrain stays sorted, separated and fixed at its collision centres while tumbling" {
+    let frame = rayframe.Frame.new()
+    let out: [f32; 1156] = [0.0; 1156]
+    for i in 0..terrain_count() {
+        let a = terrain_pose(i, 0.0)
+        let b = terrain_pose(i, 3.0)
+        frame.instance(mut out, terrain_model(i), a)
+        let p = b.point(v(0.0, 0.0, 0.0))
+        assert p.minus(terrain_center(i)).length() < 0.0001
+        let edge = v(1.0, 0.0, 0.0)
+        assert (b.point(edge).minus(p).length() - terrain_radius(i)).abs() < 0.0001
+        assert b.point(edge).minus(a.point(edge)).length() > 0.001
+        for j in 0..i {
+            assert p.minus(terrain_center(j)).length() > terrain_radius(i) + terrain_radius(j)
+        }
+    }
+    assert frame.finish(mut out) == 1156
+}
+
+test "terrain geometry fits its collision bound and carries ray proxies but no drives" {
+    let storage: Vec<f32> = Vec.filled(120000, std.f32.NAN)
+    for id in 54..64 {
+        let data = storage.slice_mut(0, 120000)
+        assert terrain_mesh(id.to_u32(), mut data) > 0
+        assert data[2] > 0.0 && data[3] == 0.0
+        let reach: f32 = 0.0
+        for i in 0..data[1].to_u64() {
+            let k = 4 + 10 * i
+            let p = v(data[k], data[k + 1], data[k + 2])
+            reach = std.num.max(reach, p.length())
+            if id < 60 {
+                let n = v(data[k + 3], data[k + 4], data[k + 5])
+                assert p.x * n.x + p.y * n.y + p.z * n.z > 0.0
+            }
+        }
+        assert reach > 0.75 && reach <= 1.0001
+    }
+}
