@@ -68,6 +68,7 @@ test "torpedo failure is independent of frame cadence" {
     assert powered(stepped, 1)
     assert battle_frame(8.4, mut stepped, mut out) > 0
     assert !powered(stepped, 1)
+    assert out[35] == 1.0 && out[63] == 1.0 && out[67] == 0.0
     assert battle_frame(8.7, mut stepped, mut out) > 0
     assert battle_frame(9.1, mut stepped, mut out) > 0
     assert battle_frame(9.1, mut direct, mut out) > 0
@@ -75,6 +76,7 @@ test "torpedo failure is independent of frame cadence" {
     for i in 0..66 {
         let broken = i < 12 && i % 2 == 1
         assert (direct[slot(i)] != 0.0) == broken
+        assert (out[19 + 16 * i] != 0.0) == broken
     }
 }
 

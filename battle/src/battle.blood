@@ -36,7 +36,10 @@ pub fn battle_frame(time: f32, mut state: [f32], mut out: [f32]) -> u32 {
     let frame = rayframe.Frame.new()
     for i in 0..66 {
         let pose = module_pose(state, i, time)
-        frame.module(mut out, model_id(i), pose, powered(state, i))
+        let power: rayframe.ModuleState = if state[slot(i)] != 0.0 { .Detached }
+            else if powered(state, i) { .Powered }
+            else { .Offline }
+        frame.module(mut out, model_id(i), pose, power)
     }
     crossfire(mut frame, mut out, time, state)
     damage_effects(mut frame, mut out, time, state)

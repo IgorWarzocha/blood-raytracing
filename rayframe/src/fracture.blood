@@ -55,8 +55,18 @@ pub fn Transform.restore(data: [f32], at: u64) -> Transform {
     }
 }
 
-pub fn Frame.module(mut f: Frame, mut out: [f32], model: u32, pose: Transform, powered: bool) {
+pub enum ModuleState { Powered, Offline, Detached }
+
+pub fn Frame.module(mut f: Frame, mut out: [f32], model: u32, pose: Transform, state: ModuleState) {
     let at = f.cursor
     f.instance(mut out, model, pose)
-    if f.valid && !powered { out[at + 11] = 1.0 }
+    if !f.valid { return }
+    match state {
+        .Powered => ()
+        .Offline => out[at + 11] = 1.0
+        .Detached => {
+            out[at + 11] = 1.0
+            out[at + 15] = 1.0
+        }
+    }
 }
