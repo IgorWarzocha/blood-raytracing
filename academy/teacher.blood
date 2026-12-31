@@ -1,0 +1,47 @@
+namespace academy
+
+// Fractional shot opportunity: fighters need their nose on target,
+// larger hulls can bring a broadside to bear from further away.
+priv fn opportunity(a: Pose, b: Pose, role: u64) -> f32 {
+    let delta = b.p.minus(a.p)
+    let distance = std.num.max(delta.length(), 0.0001)
+    let cosine = a.aim.dot(delta) / distance
+    let arc = if role == 0 { std.num.max(0.0, 0.35 + 0.65 * cosine) }
+        else { 0.75 + 0.25 * cosine }
+    let reach = 14.0 + 9.0 * role.to_f32()
+    arc / (1.0 + distance * distance / (reach * reach))
+}
+
+// Score the next three firing windows on the actual patrol. A screen
+// forfeits some shots to disrupt fire on a friendly. A break gives up
+// the attack to avoid damage, especially when outnumbered or crippled.
+priv fn outcome(ships: [Ship], i: u64, j: u64, c: pilot.Contact) -> pilot.Scores {
+    let a = ships[i]
+    let b = ships[j]
+    let shots: f32 = 0.0
+    let danger: f32 = 0.0
+    let save: f32 = 0.0
+    for k in 0..3 {
+        let p = a.future[k]
+        let q = b.future[k]
+        let fire = opportunity(p, q, a.role)
+        shots += fire / 3.0
+        danger += opportunity(q, p, b.role) / 3.0
+        if c.rescue > 0.0 {
+            let incoming = opportunity(q, ships[b.target].future[k], b.role)
+            save += incoming * (0.3 + fire) / 3.0
+        }
+    }
+    let focus = std.num.min(c.focus, 3).to_f32()
+    let pressure = std.num.min(c.pressure, 3).to_f32()
+    let value = 1.0 + 0.25 * b.role.to_f32() + 0.55 * (1.0 - b.health)
+    let attack = shots * value * (0.55 + 0.45 * a.health) / (1.0 + 0.32 * focus)
+    let risk = danger * (if c.hunting { 1.0 } else { 0.12 }) * (0.5 + 0.5 * b.health)
+    let exposure = (risk + 0.1 * pressure) * (1.6 - a.health)
+    let hold: f32 = if c.locked { 0.09 } else { 0.0 }
+    pilot.Scores {
+        press: attack + hold - 0.35 * exposure,
+        screen: 0.55 * attack + hold + 1.8 * save * c.rescue - 0.35 * exposure - 0.08,
+        evade: 0.9 * exposure - 0.26 - 0.12 * a.role.to_f32()
+    }
+}

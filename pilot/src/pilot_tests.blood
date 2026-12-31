@@ -1,0 +1,21 @@
+namespace pilot
+
+test "a clean attack, a rescue and a retreat" {
+    let c = Contact {
+        range: 7.0, facing: 0.8, threat: 0.1, closing: 1.0, crossing: 2.0,
+        role: 0, enemy_role: 0, health: 1.0, enemy_health: 1.0,
+        pressure: 0, focus: 0, hunting: false, rescue: 0.0, locked: false
+    }
+    let attack = evaluate(c)
+    assert attack.press > attack.evade
+    c.rescue = 1.0
+    let cover = evaluate(c)
+    assert cover.screen > cover.press
+    c.rescue = 0.0
+    c.hunting = true
+    c.health = 0.5
+    c.pressure = 3
+    c.threat = 0.9
+    let escape = evaluate(c)
+    assert escape.evade > escape.press
+}

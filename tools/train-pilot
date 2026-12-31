@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build in a disposable workspace. Never load the user's Blood store or
+# run files from an uncommitted trainer checkout.
+repo=${1:?usage: tools/train-pilot PATH_TO_BLOOD_ML}
+revision=f9f145380d5cdf5956f91cb31233c4050249dc02
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+unset BLOOD_DB
+git -C "$repo" archive "$revision" trainer template | tar -x -C "$tmp"
+(cd "$tmp/trainer" && blood build -o ../fit)
+
+cd "$tmp"
+for name in pilot battle rayframe; do
+    mkdir "$name"
+    cp -R "$root/$name/package.blood" "$root/$name/src" "$name/"
+done
+mkdir academy
+cp "$root"/academy/*.blood academy/
+echo 'Workspace { members: ["rayframe", "battle", "pilot", "academy"] }' >workspace.blood
+
+blood build academy -o sample
+features=range,facing,threat,closing,crossing,role,enemy_role,health,enemy_health,pressure,focus,hunting,rescue,locked
+targets=press,screen,evade
+echo "scene,$features,$targets" > encounters.csv
+./sample >> encounters.csv
+groups() { printf '"%s"\n' $(seq "$1" "$2") | paste -sd,; }
+echo "{\"train\":[$(groups 0 31)],\"validation\":[$(groups 32 39)],\"test\":[$(groups 40 47)]}" > split.json
+./fit encounters.csv --features "$features" --targets "$targets" --hidden 16,32 --epochs 100 --seed 42 --split split.json --out out
+
+# Keep upstream single-row SIMD, packed weights and scalar-reference
+# tests. No batch ABI, benchmark inputs, thread pool or model parser.
+sed -n '1,/^}$/p' template/lib.blood |
+    sed 's/namespace engine/namespace pilot/; s/pub fn predict/priv fn predict/' >pilot/src/predict.blood
+sed '/^priv const N_H:/d; /priv const CHECK_/d; s/namespace engine/namespace pilot/' \
+    out/engine/model.blood >pilot/src/model.blood
+blood test pilot
+blood check academy pilot
+blood lint academy pilot
+blood build academy -o sample
+./sample evaluate
+grep -E '"(dataset_sha256|rows|selected_hidden|parameters)"' out/metrics.json
+cp pilot/src/{predict,model}.blood "$root/pilot/src/"

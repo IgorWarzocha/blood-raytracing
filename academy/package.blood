@@ -1,0 +1,1 @@
+Package { name: "academy", entry: "academy.main", deps: [Dep { name: "pilot" }, Dep { name: "battle" }, Dep { name: "rayframe" }] }

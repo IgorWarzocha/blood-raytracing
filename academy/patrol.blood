@@ -1,0 +1,109 @@
+namespace academy
+
+@derive(Copy)
+priv struct Pose { p: rayframe.Vec3, aim: rayframe.Vec3 }
+
+priv fn pose(core: u64, t: f32, n: u64) -> Pose {
+    let x = battle.patrol(core, t, n)
+    let p = x.point(rayframe.xyz(0.0, 0.0, 0.0))
+    let z = x.point(rayframe.xyz(0.0, 0.0, 1.0)).minus(p)
+    Pose { p, aim: z.times(1.0 / z.length()) }
+}
+
+priv struct Ship {
+    blue: bool
+    role: u64
+    health: f32
+    now: Pose
+    velocity: rayframe.Vec3
+    future: [Pose;3]
+    nearby: [u64;4]
+    target: u64
+    pressure: u64
+}
+
+priv const IDLE: u64 = 999
+
+priv fn deploy(mut ships: Vec<Ship>, n: u64, t: f32, core: u64, blue: bool, role: u64, mut seed: u64) {
+    let now = pose(core, t, n)
+    let velocity = now.p.minus(pose(core, t - 0.5, n).p).times(2.0)
+    let parts: u64 = if role == 2 { 5 } else { 2 }
+    let lost = if draw(mut seed, 3) == 0 { 1 + draw(mut seed, parts) } else { 0 }
+    ships.push(Ship {
+        blue, role, health: 1.0 - lost.to_f32() / parts.to_f32(), now, velocity,
+        future: [pose(core, t + 0.25, n), pose(core, t + 0.5, n), pose(core, t + 0.75, n)],
+        nearby: [IDLE;4], target: IDLE, pressure: 0
+    })
+}
+
+priv fn draw(mut seed: u64, count: u64) -> u64 {
+    seed = seed * 48271 % 2147483647
+    seed % count
+}
+
+priv fn formation(scene: u64, n: u64) -> Vec<Ship> {
+    let t = 1.0 + scene.to_f32() * 2.73
+    let ships = Vec.new<Ship>()
+    let seed = 41 + scene * 937 + n
+    let capitals: [u64;6] = [0, 1, 12, 13, 66, 72]
+    for core in capitals {
+        deploy(mut ships, n, t, core, core < 2 || core == 66, 2, mut seed)
+    }
+    for i in 0..7 {
+        deploy(mut ships, n, t, 24 + i, true, 0, mut seed)
+        deploy(mut ships, n, t, 45 + i, false, 0, mut seed)
+    }
+    for g in 0..4 {
+        for i in 0..5 { deploy(mut ships, n, t, 78 + g * 15 + i, g % 2 == 0, 1, mut seed) }
+        for i in 0..n { deploy(mut ships, n, t, 138 + 3 * g * n + i, g % 2 == 0, 0, mut seed) }
+    }
+    for i in 0..ships.len() {
+        let nearby = nearest(ships, ships[i])
+        ships[i].nearby = nearby
+        if draw(mut seed, 5) != 0 {
+            let target = nearby[draw(mut seed, 4)]
+            ships[i].target = target
+            ships[target].pressure += 1
+        }
+    }
+    ships
+}
+
+priv fn nearest(ships: [Ship], a: Ship) -> [u64;4] {
+    let ids = [IDLE;4]
+    let ranges: [f32;4] = [1e9;4]
+    for i in 0..ships.len() {
+        if ships[i].blue == a.blue { continue }
+        let delta = ships[i].now.p.minus(a.now.p)
+        let r = delta.dot(delta)
+        if r >= ranges[3] { continue }
+        let k: u64 = 3
+        while k > 0 && r < ranges[k - 1] {
+            ids[k] = ids[k - 1]
+            ranges[k] = ranges[k - 1]
+            k -= 1
+        }
+        ids[k] = i
+        ranges[k] = r
+    }
+    ids
+}
+
+priv fn contact(ships: [Ship], i: u64, j: u64) -> pilot.Contact {
+    let a = ships[i]
+    let b = ships[j]
+    let delta = b.now.p.minus(a.now.p)
+    let range = std.num.max(delta.length(), 0.0001)
+    let sight = delta.times(1.0 / range)
+    let velocity = a.velocity.minus(b.velocity)
+    let closing = velocity.dot(sight)
+    let rescue: f32 = if b.target == IDLE || b.target == i { 0.0 }
+        else if ships[b.target].health < 1.0 || ships[b.target].role == 2 { 1.0 } else { 0.5 }
+    pilot.Contact {
+        range, facing: a.now.aim.dot(sight), threat: -b.now.aim.dot(sight), closing,
+        crossing: velocity.minus(sight.times(closing)).length(),
+        role: a.role, enemy_role: b.role, health: a.health, enemy_health: b.health,
+        pressure: a.pressure, focus: if a.target == j { b.pressure - 1 } else { b.pressure },
+        hunting: b.target == i, rescue, locked: a.target == j
+    }
+}

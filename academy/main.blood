@@ -1,0 +1,87 @@
+namespace academy
+
+@derive(Copy)
+priv struct Report {
+    count: u64 = 0
+    press: u64 = 0
+    screen: u64 = 0
+    evade: u64 = 0
+    nearest: f64 = 0.0
+    learned: f64 = 0.0
+    oracle: f64 = 0.0
+}
+
+priv fn assess(ships: [Ship], i: u64, mut report: Report) {
+    let best: f32 = -1e9
+    let oracle: f32 = -1e9
+    let earned: f32 = 0.0
+    let choice: u64 = 0
+    for j in ships[i].nearby {
+        let c = contact(ships, i, j)
+        let truth = outcome(ships, i, j, c)
+        let guess = pilot.evaluate(c)
+        if j == ships[i].nearby[0] { report.nearest += truth.press.to_f64() }
+        let predicted = [guess.press, guess.screen, guess.evade]
+        let actual = [truth.press, truth.screen, truth.evade]
+        for action in 0..3 {
+            if action == 1 && c.rescue == 0.0 { continue }
+            oracle = std.num.max(oracle, actual[action])
+            if predicted[action] > best {
+                best = predicted[action]
+                choice = action
+                earned = actual[action]
+            }
+        }
+    }
+    report.count += 1
+    report.learned += earned.to_f64()
+    report.oracle += oracle.to_f64()
+    match choice {
+        0 => { report.press += 1 }
+        1 => { report.screen += 1 }
+        _ => { report.evade += 1 }
+    }
+}
+
+priv fn rows(ships: [Ship], scene: u64) -> str {
+    let s = ""
+    for i in 0..ships.len() {
+        for j in ships[i].nearby {
+            let c = contact(ships, i, j)
+            let y = outcome(ships, i, j, c)
+            s.push("$scene")
+            for x in pilot.features(c) { s.push(",$x") }
+            s.push(",${y.press},${y.screen},${y.evade}\n")
+        }
+    }
+    s
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let evaluate = std.os.args().len() > 0
+        let report = Report {}
+        let sizes: [u64;2] = [54, 118]
+        for scene in 0..48 {
+            let previous = report
+            if evaluate && scene < 40 { continue }
+            for n in sizes {
+                let ships = formation(scene, n)
+                if evaluate {
+                    for i in 0..ships.len() { assess(ships, i, mut report) }
+                } else { std.sys.Stdio.write_out(rows(ships, scene))? }
+            }
+            if evaluate {
+                let gain = (report.learned - previous.learned) - (report.nearest - previous.nearest)
+                std.sys.Stdio.write_out("Scene $scene: gain per pilot ${gain / (report.count - previous.count).to_f64()}\n")?
+            }
+        }
+        if evaluate {
+            let total = report.count.to_f64()
+            std.sys.Stdio.write_out("${report.count} decisions: ${report.press} press, ${report.screen} screen, ${report.evade} evade\n")?
+            std.sys.Stdio.write_out("Mean utility: nearest ${report.nearest / total}, pilot ${report.learned / total}, oracle ${report.oracle / total}\n")?
+            assert report.learned > report.nearest
+            assert report.press > 0 && report.screen > 0 && report.evade > 0
+        }
+    }
+}

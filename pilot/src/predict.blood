@@ -1,0 +1,24 @@
+namespace pilot
+
+// Hidden-axis SIMD: packed constants, no heap allocation or per-row transposes.
+priv fn predict(x:[f32], mut y:[f32]) -> bool {
+    if x.len()!=N_IN || y.len()!=N_OUT { return false }
+    let h:[f32;64]=[0.0;64]
+    for k in 0..P_H/4 {
+        let j=k*4
+        let a=std.simd.f32x4.load_slice(B1,j)
+        for i in 0..N_IN {
+            a=a+std.simd.f32x4.splat(x[i])*std.simd.f32x4.load_slice(W1,i*P_H+j)
+        }
+        std.simd.f32x4.store_slice(std.simd.f32x4.max(a,std.simd.f32x4.splat(0.0)),mut h,j)
+    }
+    for o in 0..N_OUT {
+        let a=std.simd.f32x4.splat(0.0)
+        for k in 0..P_H/4 {
+            let j=k*4
+            a=a+std.simd.f32x4.load_slice(h,j)*std.simd.f32x4.load_slice(W2,o*P_H+j)
+        }
+        y[o]=std.simd.f32x4.reduce_add(a)+B2[o]
+    }
+    true
+}

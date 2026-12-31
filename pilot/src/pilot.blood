@@ -1,0 +1,38 @@
+namespace pilot
+
+pub struct Contact {
+    range: f32
+    facing: f32
+    threat: f32
+    closing: f32
+    crossing: f32
+    role: u64
+    enemy_role: u64
+    health: f32
+    enemy_health: f32
+    pressure: u64
+    focus: u64
+    hunting: bool
+    rescue: f32
+    locked: bool
+}
+
+@derive(Copy)
+pub struct Scores { press: f32, screen: f32, evade: f32 }
+
+pub fn features(c: Contact) -> [f32;14] {
+    [
+        std.num.min(c.range, 60.0), c.facing, c.threat,
+        std.num.clamp(c.closing, -40.0, 40.0), std.num.min(c.crossing, 40.0),
+        c.role.to_f32(), c.enemy_role.to_f32(), c.health, c.enemy_health,
+        std.num.min(c.pressure, 3).to_f32(), std.num.min(c.focus, 3).to_f32(),
+        if c.hunting { 1.0 } else { 0.0 }, c.rescue, if c.locked { 1.0 } else { 0.0 }
+    ]
+}
+
+pub fn evaluate(c: Contact) -> Scores {
+    let x = features(c)
+    let y: [f32;3] = [0.0;3]
+    assert predict(x, mut y)
+    Scores { press: y[0], screen: y[1], evade: y[2] }
+}
