@@ -1,6 +1,7 @@
 import {capacity, uniformFloats, uniforms, unpack} from './scene.js'
 
-async function source(name) {
+async function source(name, shaders) {
+  if (shaders?.[name] != null) return shaders[name]
   const response = await fetch(new URL(name,import.meta.url))
   if (!response.ok) throw Error(name+': HTTP '+response.status)
   return response.text()
@@ -178,7 +179,9 @@ function geometryPass(gl, own, pipe, geo, sky) {
 }
 
 export async function webGL(canvas, geo, sky, options) {
-  const [scene,post] = await Promise.all([source('gl-scene.glsl'),source('gl-post.glsl')])
+  const [scene,post] = await Promise.all([
+    source('gl-scene.glsl',options.shaders),source('gl-post.glsl',options.shaders)
+  ])
   const gl = canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,powerPreference:options.powerPreference})
   if (!gl) throw Error('WebGL 2 unavailable')
   const cleanup = []

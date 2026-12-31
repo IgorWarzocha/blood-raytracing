@@ -31,12 +31,16 @@ layout(location=4) in vec4 axisX;
 layout(location=5) in vec4 axisY;
 layout(location=6) in vec4 axisZ;
 out vec3 world, normal;
+out vec2 panel;
 out vec4 material;
 void main() {
   mat3 basis = mat3(axisX.xyz,axisY.xyz,axisZ.xyz);
   world = center.xyz+basis*vertex*axisX.w;
   normal = basis*n;
   material = surface;
+  if (axisZ.w < 0.) material = vec4(surface.rgb*.36,max(.55,surface.w));
+  vec3 a = abs(n);
+  panel = a.z>max(a.x,a.y) ? vertex.xy : vec2(a.x>a.y ? vertex.y : vertex.x,vertex.z);
   gl_Position = project(world);
 }
 #endif
@@ -89,7 +93,29 @@ void main() { result = encode(environment(normalize(direction),0.)); }
 
 #ifdef MESH
 in vec3 world, normal;
+in vec2 panel;
 in vec4 material;
+
+float grain(vec2 cell) {
+  vec3 h = fract(cell.xyx*vec3(.1031,.1030,.0973));
+  h += dot(h,h.yzx+33.33);
+  return fract((h.x+h.y)*h.z);
+}
+
+float weathering() {
+  vec2 p = panel*vec2(5.4,2.8)+.37;
+  vec2 footprint = max(fwidth(p),vec2(.001));
+  float px = max(footprint.x,footprint.y);
+  // Stagger plates and fade fine scratches before they become subpixel.
+  p.y += grain(vec2(floor(p.x),5.));
+  vec2 seam = abs(fract(p+.5)-.5);
+  vec2 line = 1.-smoothstep(vec2(0),footprint+.013,seam);
+  line *= min(vec2(1),.045/footprint);
+  float plates = .26*(grain(floor(p))-.5)-.55*max(line.x,line.y);
+  float dust = .22*(grain(floor(p*vec2(7,4)))-.5);
+  return .92+plates*(1.-smoothstep(.14,.52,px))+dust*(1.-smoothstep(.04,.18,px));
+}
+
 void main() {
   vec3 base = material.rgb;
   float rough = material.w;
@@ -97,6 +123,7 @@ void main() {
     result = encode(-rough*base);
     return;
   }
+  base *= weathering();
   vec3 n = normalize(normal), v = normalize(eye.xyz-world);
   vec3 reflected = reflect(-v,n);
   float lambert = max(0.,dot(n,sun.xyz));
@@ -104,11 +131,11 @@ void main() {
   float metal = 1.-smoothstep(.29,.67,rough);
   float spec = pow(max(0.,dot(reflected,sun.xyz)),mix(160.,12.,rough));
   vec3 fill = mix(vec3(.38,.54,.84),vec3(.93,1.18,1.52),.5-.5*n.y);
-  vec3 rgb = base*light.w*fill;
-  rgb += light.rgb*sun.w*(base*lambert+spec*(1.-rough)*1.45);
+  vec3 rgb = base*light.w*fill*.63;
+  rgb += light.rgb*sun.w*(base*lambert*1.16+spec*(1.-rough)*1.65);
   float fresnel = pow(1.-clamp(dot(n,v),0.,1.),4.);
   rgb += bounce*(mix(vec3(.075),base*.65,metal)+fresnel*.66);
-  rgb += vec3(.18,.31,.47)*fresnel;
+  rgb += vec3(.135,.24,.38)*fresnel;
   for (int i=0; i<int(settings.z); i++) {
     Point pt = points[i];
     vec3 diff = pt.pos.xyz-world;
