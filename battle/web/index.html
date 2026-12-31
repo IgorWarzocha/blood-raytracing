@@ -36,7 +36,7 @@ svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.65
 #loading { position:fixed; inset:0; display:grid; place-items:center; letter-spacing:.05em; color:#dbe6f4 }
 #loading[hidden] { display:none }
 @media(prefers-reduced-motion:reduce) { nav { transition:none } }
-@media(max-width:500px) { nav { width:max-content } }
+@media(max-width:350px) { button { width:30px } }
 </style>
 </head>
 <body>
@@ -49,6 +49,7 @@ svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.65
 <button id="slow"><svg viewBox="0 0 24 24"><path d="M6 5v14l10-7zM19 5v14"/></svg></button>
 <button id="replay"><svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/></svg></button>
 <button id="camera"><svg viewBox="0 0 24 24"><path d="M3 6h12v12H3zM15 10l6-3v10l-6-3"/></svg></button>
+<button id="fleet"><svg viewBox="0 0 24 24"><path d="M12 2l4 9-4-2-4 2zM5 12l4 9-4-2-4 2zM19 12l4 9-4-2-4 2z"/></svg></button>
 <button id="fire"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></svg></button>
 <button id="rays"><svg viewBox="0 0 24 24"><path d="M2 18h20M4 5l8 13 8-13m-6 1 6-1 1 6"/></svg></button>
 <button id="stats"><svg viewBox="0 0 24 24"><path d="M2 13h5l3-9 4 16 3-9 2 2h3"/></svg></button>

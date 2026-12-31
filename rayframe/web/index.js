@@ -15,9 +15,12 @@ export async function createRenderer(canvas, {
   if (!['auto','webgpu','webgl'].includes(backend)) throw Error('Invalid graphics backend')
   const geo = geometry(models)
   const resolution = new Resolution()
-  let auto = true, driver, claimed = false
+  let autoScale = true, autoRays = false, activeRays, driver, claimed = false
+  function adapt(ms, timed) {
+    if (autoScale || autoRays) resolution.sample(ms,timed,autoRays,autoScale)
+  }
   const options = {powerPreference, shaders, onError, claimed() { claimed = true }, onTiming(sample) {
-    if (auto) resolution.sample(sample.gpu,true)
+    adapt(sample.gpu,true)
     onTiming?.(sample)
   }}
   if (backend !== 'webgl') {
@@ -33,15 +36,20 @@ export async function createRenderer(canvas, {
   driver ??= await webGL(canvas,geo,sky,options)
   return {
     backend:driver.backend, vendor:driver.vendor, timed:driver.timed,
+    get rays() { return activeRays },
     destroy:driver.destroy,
     draw(packet, camera, {
       scale = 'auto', rays = 2, temporal = true, reset = false, lights = {}, frameMs
     } = {}) {
       if (scale !== 'auto' && !(Number.isFinite(scale) && scale>0 && scale<=1)) throw Error('Invalid render scale')
-      if (![0,1,2,3].includes(rays)) throw Error('Invalid ray mode')
-      auto = scale === 'auto'
-      if (auto && !driver.timed) resolution.sample(frameMs,false)
-      return driver.draw(packet,camera,{scale:auto ? resolution.scale : scale, rays,temporal,reset,lights})
+      if (![0,1,2,3,'auto'].includes(rays)) throw Error('Invalid ray mode')
+      autoScale = scale === 'auto'
+      autoRays = rays === 'auto' && driver.backend === 'WebGPU'
+      if (!driver.timed) adapt(frameMs,false)
+      const next = driver.backend !== 'WebGPU' ? 0 : autoRays ? resolution.rays : rays
+      reset ||= next !== activeRays
+      activeRays = next
+      return driver.draw(packet,camera,{scale:autoScale ? resolution.scale : scale, rays:next,temporal,reset,lights})
     }
   }
 }

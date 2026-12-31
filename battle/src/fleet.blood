@@ -1,0 +1,99 @@
+namespace battle
+
+priv fn carrier_position(t: f32) -> rayframe.Vec3 {
+    let drift = (0.096 * t).sin()
+    v(-17.5 + 6.0 * drift, 21.8 + (t * 0.128).sin() * 2.1, 78.0 + 6.5 * drift)
+}
+
+priv fn cathedral_position(t: f32) -> rayframe.Vec3 {
+    let drift = (t * 0.071).sin()
+    v(54.0 - 5.5 * drift, -8.8 + 3.0 * (t * 0.085).sin(), 80.0 - 5.2 * drift)
+}
+
+// These are absolute-time manoeuvres. Fragment velocities are the derivative
+// of the same path, regardless of the frame rate at which a salvo lands.
+priv fn fleet_flight(core: u64, t: f32, copies: u64) -> rayframe.Transform {
+    if core == 66 {
+        let drift = (0.096 * t).sin()
+        return rayframe.Transform.facing(
+            carrier_position(t),
+            v(0.66 + 0.08 * drift, -0.185, -0.81), 0.08 + 0.094 * (t * 0.24).sin(), 4.15)
+    }
+    if core == 72 {
+        let drift = (t * 0.071).sin()
+        return rayframe.Transform.facing(
+            cathedral_position(t),
+            v(-0.8, 0.124 + drift * 0.06, -0.51), -0.18 + 0.115 * drift, 4.28)
+    }
+    if core < 138 { return line_flight((core - 78) / 15, (core - 78) % 15, t) }
+    let wing = (core - 138) / (3 * copies)
+    let index = (core - 138) % (3 * copies)
+    swarm_flight(wing, index, t)
+}
+
+priv fn line_depth(k: f32, line: f32) -> f32 { 27.0 + 10.5 * line + 6.1 * k }
+
+priv fn line_phase(k: f32, line: f32, t: f32) -> f32 { 0.13 * t + line * 1.72 + 3.91 * k }
+
+priv fn line_size(k: f32, line: f32) -> f32 {
+    0.51 + 0.115 * line + 0.132 * (line * 1.76 + k).cos()
+}
+
+priv fn line_station(kind: u64, line: f32, angle: f32) -> rayframe.Vec3 {
+    let side: f32 = if kind % 2 == 0 { 1.0 } else { -1.0 }
+    let k = kind.to_f32()
+    let high = kind >= 2
+    let reach: f32 = if high { 35.0 } else { 23.0 }
+    let distance = line_depth(k, line)
+    // The collectors orbit outside the yard ring and its flight corridor.
+    let x = if kind == 2 { -43.0 - 2.1 * line + 5.0 * angle.sin() }
+        else { -side * (reach + (line * 3.75 + k).sin() * 13.0 - 8.4 * angle.sin()) }
+    let y: f32 = if high { 6.0 + line * 7.25 } else { -8.9 - line * 4.05 }
+    let depth = distance + 4.25 * angle.cos()
+    v(x, y + 2.9 * angle.sin(), depth)
+}
+
+priv fn line_flight(kind: u64, rank: u64, t: f32) -> rayframe.Transform {
+    let line = rank.to_f32()
+    let k = kind.to_f32()
+    let side: f32 = if kind % 2 == 0 { 1.0 } else { -1.0 }
+    let angle = line_phase(k, line, t)
+    let aim = v(side * 0.95, 0.19 * angle.cos(), 0.62 * (line * 5.43 + k).cos() - 0.37)
+    rayframe.Transform.facing(line_station(kind, line, angle), aim, 0.29 * angle.cos(), line_size(k, line))
+}
+
+// Streams of six. Each flight has its own inclination, depth and period;
+// wingmen lag in pairs so the chevrons wheel through the turns together.
+priv fn swarm_flight(kind: u64, index: u64, t: f32) -> rayframe.Transform {
+    let group = (index / 6).to_f32()
+    let order = index % 6
+    let rank = ((order + 1) / 2).to_f32()
+    let echelon: f32 = if order % 2 == 0 { rank } else { -rank }
+    let side: f32 = if kind % 2 == 0 { 1.0 } else { -1.0 }
+    let seed = 1.17 + group * 5.79 + kind.to_f32() * 3.83
+    let phase = seed * 1.227 + kind.to_f32() * 0.731
+    let extra: f32 = if index >= 54 { 52.0 } else { 0.0 }
+    let base = 36.0 + 8.4 * ((index / 6) % 9).to_f32() + kind.to_f32() * 2.7 + extra
+    let radius = 0.69 * base + 6.0 + 4.8 * seed.cos()
+    let sweep = 0.41 * base + 4.0
+    let speed = (10.0 + 3.0 * (seed * 4.5).cos()) / radius
+    let angle = phase + t * speed - rank * 2.95 / radius
+    let x = angle.sin()
+    let z = angle.cos()
+    let slope = (seed * 2.74).sin()
+    let rise = 0.18 * base * slope
+    let plane = 0.235 * base * (seed * 14.17).cos()
+    let lift = (angle * 2.0 + seed).sin()
+    let position = v(
+        side * (radius * x - echelon * 1.33 * z),
+        plane + rise * x + lift * 5.4 + 1.07 * echelon,
+        base - z * sweep + echelon * 1.56)
+    let direction = v(side * (radius * z + echelon * 1.33 * x),
+        rise * z + 10.8 * (angle * 2.0 + seed).cos(), sweep * x)
+    let approach = Approach { point: position, course: direction,
+        altitude: plane, grade: side * rise / radius, spacing: 1.8 + echelon * 0.59 }
+    steer(mut approach, t)
+    let roll = side * (0.54 * lift + 0.64 * x) + echelon * 0.043
+    let size = 0.166 + 0.045 * (seed * 3.41).cos() + kind.to_f32() * 0.015
+    rayframe.Transform.facing(approach.point, approach.course, roll, size)
+}

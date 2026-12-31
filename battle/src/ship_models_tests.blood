@@ -44,9 +44,26 @@ test "detachable ship parts keep geometry, ray boxes, local pivots and their own
     }
 }
 
+test "line and swarm models retain their pivots, proxies, sockets and triangle budgets" {
+    let drives: [u64; 24] = [0, 1, 1, 2, 0, 0, 1, 0, 0, 2, 0, 0,
+        0, 1, 1, 1, 0, 0, 2, 0, 0, 1, 0, 0]
+    let storage: Vec<f32> = Vec.filled(24000, std.f32.NAN)
+    for i in 0..24 {
+        let id = (30 + i).to_u32()
+        let out = storage.slice_mut(0, 24000)
+        let size = battle_model(id, mut out).to_u64()
+        assert size > 0 && out[2] > 0.0
+        let vertices = out[1].to_u64()
+        let boxes = out[2].to_u64()
+        assert size == 4 + vertices * 10 + boxes * 9 + drives[i] * 4
+        assert vertices % 3 == 0 && vertices <= (if id < 42 { 2100 } else { 270 })
+        check_piece(out[0..size], id, vertices, boxes, drives[i])
+    }
+}
+
 test "bad model ids and undersized buffers return no packet" {
     let out: [f32; 4] = [9.0; 4]
-    assert battle_model(18, mut out) == 0
+    assert battle_model(54, mut out) == 0
     assert battle_model(3, mut out) == 0
     assert out[0] == 9.0
 }

@@ -1,19 +1,23 @@
 import {loadModels, frameSource, pick, capacity, screenRay} from '../../rayframe/web/index.js'
 import {dress} from './effects.js'
 
-const stateLength = 8192
+const stateLength = 65536
 
-export async function battle(bytes) {
+export async function battle(bytes, fleet = 256) {
   const {instance:{exports:e}} = await WebAssembly.instantiate(bytes)
   e.__wasm_call_ctors?.()
-  const models = loadModels(e,e.battle_model,18)
+  const models = loadModels(e,e.battle_model,54)
   const frames = frameSource(e,e.battle_frame)
   const state = e.blood_alloc(stateLength*4,16) >>> 0
   if (!state) throw Error('Could not allocate simulation state')
   const buffer = new Float32Array(capacity)
   let scene, shots = []
-  function reset() {
-    new Float32Array(e.memory.buffer,state,stateLength).fill(0)
+  function reset(size = fleet) {
+    if (size !== 256 && size !== 512) throw Error('Invalid fleet size')
+    fleet = size
+    const memory = new Float32Array(e.memory.buffer,state,stateLength)
+    memory.fill(0)
+    memory[stateLength-1] = fleet
     shots = []
     scene = null
   }

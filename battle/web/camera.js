@@ -2,13 +2,16 @@ const add = (v,w,t=1) => v.map((x,k) => x+w[k]*t)
 const position = (packet,i) => Array.from(packet.subarray(4+16*i,7+16*i))
 const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x))
 
-// Orbit rigs: wide, flagship, dreadnought, then the pursuing interceptor.
 // Track the core instance even when the rest of the ship has broken up.
 const rigs = [
-  {yaw:0, pitch:0, radius:18},
-  {yaw:.04, pitch:-.22, radius:10.3, core:0},
-  {yaw:.25, pitch:.15, radius:16, core:12},
-  {yaw:-.68, pitch:-.18, radius:3, core:51}
+  {name:'Wide',yaw:0, pitch:0, radius:28, target:[0,0,22]},
+  {name:'Ring carrier',yaw:-.25, pitch:-.14, radius:47, core:66},
+  {name:'Cathedral',yaw:.28, pitch:-.19, radius:59, core:72},
+  {name:'Pursuit',yaw:-.21, pitch:-.19, radius:2.65, core:51, chase:true},
+  {name:'Flagship',yaw:.04, pitch:-.22, radius:10.3, core:0},
+  {name:'Dreadnought',yaw:.25, pitch:.15, radius:16, core:12},
+  {name:'Manta',yaw:.35, pitch:-.49, radius:14, core:126},
+  {name:'Fleet orbit',yaw:-1.14, pitch:-.48, radius:104, target:[7,3,55], sweep:.138}
 ]
 
 export class Camera {
@@ -16,7 +19,10 @@ export class Camera {
 
   select(index) {
     this.index = index % rigs.length
-    Object.assign(this,rigs[this.index])
+    const {name,yaw,pitch,radius} = rigs[this.index]
+    Object.assign(this,{name,yaw,pitch,radius})
+    this.heading = 0
+    this.climb = 0
     this.offset = [0,0,0]
   }
 
@@ -26,19 +32,27 @@ export class Camera {
   }
 
   zoom(delta) {
-    this.radius = clamp(this.radius*Math.exp(delta*.001),.6,110)
+    this.radius = clamp(this.radius*Math.exp(delta*.001),.6,280)
   }
 
   update(packet, time, aspect, keys, dt) {
     const {index,offset} = this
-    const pivot = rigs[index].core
-    const target = pivot === undefined ? [0,0,18] : position(packet,pivot)
-    const yaw = this.yaw + Math.sin(time*.18)*(index ? .46 : .125)
-    const pitch = this.pitch + Math.sin(time*.25)*(index ? .15 : .047)
+    const {core,chase,sweep} = rigs[index]
+    const target = core === undefined ? rigs[index].target : position(packet,core)
+    if (chase && !packet[19+16*core]) {
+      // Follow the drive axis until impact, then coast alongside the debris
+      // without inheriting the wreck's spin.
+      const i = 16+16*core
+      this.heading = Math.atan2(packet[i],packet[i+2])
+      this.climb = Math.asin(clamp(packet[i+1],-1,1))*.68
+    }
+    const swing = Math.sin(time*.18)*(index && !chase ? .46 : .125)
+    const yaw = this.yaw + this.heading + (sweep ? sweep*time : swing)
+    const pitch = clamp(this.pitch + this.climb + Math.sin(time*.25)*(index ? .15 : .047),-1.5,1.5)
     const {sin,cos} = Math
     const direction = [sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch)]
     const right = [cos(yaw),0,-sin(yaw)]
-    const speed = (keys.has('ShiftLeft') ? 16 : 5)*dt
+    const speed = (keys.has('ShiftLeft') ? 4 : 1)*Math.max(5,this.radius*.28)*dt
     for (let k=0;k<3;k++) {
       offset[k] += speed*(right[k]*(keys.has('KeyD')-keys.has('KeyA')) +
         direction[k]*(keys.has('KeyW')-keys.has('KeyS')))

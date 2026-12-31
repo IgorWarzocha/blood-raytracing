@@ -73,3 +73,21 @@ test "barrages persist across skipped frames and spare all four flagships" {
     assert powered(direct, 66) && powered(direct, 72)
     for i in 0..65536 { assert direct[i] == stepped[i] }
 }
+
+test "spine beams shear real joints and cutting the emitter cancels the return strike" {
+    let state: [f32; 65536] = [0.0; 65536]
+    advance(mut state, 12.4)
+    assert powered(state, 75)
+    advance(mut state, 13.0)
+    assert !powered(state, 75) && powered(state, 72) && powered(state, 76)
+    let p = module_pose(state, 75, 13.0).point(pivot(27))
+    let q = module_pose(state, 72, 13.0).point(pivot(27))
+    assert p.minus(q).length() > 1.0
+    let gone: [f32; 65536] = [0.0; 65536]
+    let contact = module_pose(gone, 76, 1.0).point(pivot(28))
+    sever(mut gone, 76, 1.0, contact, v(0.0, 0.0, 1.0))
+    advance(mut state, 21.0)
+    advance(mut gone, 21.0)
+    assert powered(state, 66) && !powered(state, 69) && powered(state, 70)
+    assert powered(gone, 69) && !powered(gone, 75)
+}

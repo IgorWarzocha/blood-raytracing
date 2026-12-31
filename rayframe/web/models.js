@@ -8,11 +8,17 @@ export function decodeModel(data) {
     throw Error('Invalid Rayframe mesh')
   }
   const vertices = data.slice(4,end), proxies = [], attachments = []
+  // Conservative sphere about the shared ship origin. Even detached
+  // modules rotate and scale about this origin in the submitted pose.
+  let radius2 = 0
+  for (let j=0;j<vertices.length;j+=10) {
+    radius2 = Math.max(radius2,vertices[j]**2+vertices[j+1]**2+vertices[j+2]**2)
+  }
   let i = end
   const xyz = k => Array.from(data.subarray(k,k+3))
   for (let j=0;j<boxes;j++,i+=9) proxies.push({min:xyz(i),max:xyz(i+3),color:xyz(i+6)})
   for (let j=0;j<sockets;j++,i+=4) attachments.push({position:xyz(i),radius:data[i+3]})
-  return {vertices,proxies,attachments}
+  return {vertices,proxies,attachments,radius:Math.sqrt(radius2)*1.00001}
 }
 
 export function loadModels(exports, write, count) {

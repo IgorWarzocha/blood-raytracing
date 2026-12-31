@@ -1,0 +1,97 @@
+namespace battle
+
+// A spine gun charges at the muzzle, punches through the opposing line and
+// shuts off. The electrical filaments follow the beam, not the screen.
+priv fn spinal_beam(mut f: rayframe.Frame, mut out: [f32], from: rayframe.Vec3, to: rayframe.Vec3,
+    age: f32, tint: rayframe.Vec3) {
+    if age >= 2.85 { return }
+    let charge = std.num.min(1.0, age / 0.72)
+    let flare = std.num.min(1.0, std.num.max(0.0, (2.08 - age) / 0.41))
+    let power = charge * charge * flare
+    f.segment(mut out, start: from, end: from, radius: 0.27 + power * 1.48,
+        color: tint, brightness: 26.0 * power)
+    if age < 0.72 {
+        for i in 0..7 {
+            let a = i.to_f32() * 0.898 + age * 4.1
+            let r = 5.0 * (1.0 - charge)
+            let arc = v(a.cos(), a.sin(), -0.52)
+            let p = from.plus(arc.times(r))
+            f.segment(mut out, start: p, end: p.plus(arc.times(1.12)), radius: 0.061,
+                color: tint, brightness: 9.0 * power)
+        }
+        return
+    }
+    if age < 2.08 {
+        let axis = to.minus(from)
+        let width = power * (0.247 + 0.046 * (age * 39.0).cos())
+        let top = std.num.min(1.0, (age - 0.72) / 0.105)
+        let tip = from.plus(axis.times(top))
+        f.segment(mut out, start: from, end: tip, radius: width, color: tint, brightness: 22.0 * power)
+        f.segment(mut out, start: from, end: tip, radius: width * 0.42,
+            color: v(0.77, 0.94, 1.0), brightness: 7.2 * power)
+        let last = from
+        for i in 1..14 {
+            let u = i.to_f32() / 13.0
+            let phase = u * 24.7 - age * 19.0
+            let helix = v(0.0, phase.sin(), phase.cos()).times(0.57 * (3.14 * u).sin())
+            let p = from.plus(axis.times(u * top)).plus(helix)
+            f.segment(mut out, start: last, end: p, radius: 0.056, color: tint, brightness: 3.7 * power)
+            last = p
+        }
+    }
+    if age >= 0.825 {
+        let heat = (age - 0.825) / 2.025
+        burst(mut f, mut out, to, heat, 3.42)
+    }
+}
+
+priv const CYCLE: f32 = 11.9
+
+@derive(Copy)
+priv struct Lance {
+    gun: u64
+    muzzle: rayframe.Vec3
+    target: u64
+    contact: rayframe.Vec3
+    tint: rayframe.Vec3
+    offset: f32
+    breach: f32
+}
+
+// The second sustained burn cuts the opposing joint. Both the visible
+// impact and the fracture impulse use these same local attachment points.
+priv fn lances() -> [Lance; 2] {
+    [
+        Lance { gun: 66, muzzle: v(0.52, 0.16, 5.0), target: 75, contact: v(-1.36, 0.69, 5.0),
+            tint: v(0.044, 0.58, 1.0), offset: 1.055, breach: CYCLE - 1.055 + 1.65 },
+        Lance { gun: 76, muzzle: v(1.36, -0.51, 4.56), target: 69, contact: v(-2.1645, -2.1645, -0.04),
+            tint: v(1.0, 0.078, 0.015), offset: 6.17, breach: 2.0 * CYCLE - 6.17 + 1.65 }
+    ]
+}
+
+priv fn advance_siege(mut state: [f32], t: f32) {
+    for shot in lances() {
+        if t < shot.breach || !powered(state, shot.gun) || !powered(state, shot.target) { continue }
+        let from = module_pose(state, shot.gun, shot.breach).point(shot.muzzle)
+        let to = module_pose(state, shot.target, shot.breach).point(shot.contact)
+        let direction = to.minus(from)
+        sever(mut state, shot.target, shot.breach, to, direction.times(1.0 / direction.length()))
+    }
+}
+
+priv fn siege(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32]) {
+    for shot in lances() {
+        let age = pulse(t + shot.offset, CYCLE)
+        let core = parent(shot.target, state)
+        if age >= 2.85 || !powered(state, shot.gun) || !powered(state, core) { continue }
+        let aim = shot.contact
+        if !powered(state, shot.target) {
+            // Don't snap a live beam to a new target during a cut.
+            if t - age <= state[slot(shot.target) + 1] { continue }
+            aim = pivot(model_id(core, state))
+        }
+        let from = module_pose(state, shot.gun, t).point(shot.muzzle)
+        let to = module_pose(state, core, t).point(aim)
+        spinal_beam(mut f, mut out, from, to, age, shot.tint)
+    }
+}

@@ -32,7 +32,7 @@ priv fn block(mut out: [f32], i: u64, v: Vec3, w: f32) {
 }
 
 priv fn Frame.reserve(mut f: Frame, capacity: u64, width: u64) -> bool {
-    f.valid = f.valid && f.cursor + width <= capacity && f.cursor + width <= 32768
+    f.valid = f.valid && f.cursor + width <= capacity && f.cursor + width <= 65536
     f.valid
 }
 
@@ -68,6 +68,8 @@ pub fn Frame.segment(mut f: Frame, mut out: [f32], s: Segment) {
     f.cursor += 12
     f.effects += 1
 }
+
+pub fn Frame.effect_count(f: Frame) -> u32 { f.effects }
 
 pub fn Frame.finish(f: Frame, mut out: [f32]) -> u32 {
     if !f.valid || f.cursor > out.len() { return 0 }

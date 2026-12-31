@@ -40,14 +40,18 @@ async function measure(browser) {
   const readings = gpu.filter(g => frames[g.frame]?.now >= measured[0].now)
   const gaps = measured.slice(1).map(({now},i) => now-measured[i].now)
   const sizes = [...new Set(measured.map(f => f.size.join('×')))]
+  const rays = [...new Set(measured.map(f => f.rays))]
   const fps = 1000*gaps.length / (measured.at(-1).now-measured[0].now)
-  console.log(JSON.stringify({backend,vendor,width,height,seconds,sizes,
+  const {ships,modules} = frames[0]
+  assert.equal(ships,url.searchParams.get('fleet') === '512' ? 512 : 256)
+  assert.ok(frames.every(f => f.modules === ships*3+18))
+  console.log(JSON.stringify({backend,vendor,width,height,seconds,ships,modules,sizes,rays,
     fps:Number(fps.toFixed(1)),frameMs:summary(gaps),gpuMs:summary(readings.map(r => r.gpu)),
     sceneMs:summary(readings.map(r => r.geometry)),resolveMs:summary(readings.map(r => r.resolve)),
     damage:measured.at(-1).damage},null,2))
   if (seconds>=9) {
     const last = measured.at(-1)
-    assert.equal(last.damage,6)
+    assert.ok(last.damage>=6)
     assert.deepEqual(last.escort.map(m => m.id),frames[0].escort.map(m => m.id))
     assert.ok(frames[0].escort.every(m => m.offset === 0))
     assert.ok(last.escort.slice(1).every(m => m.offset>.01),'Escort did not physically separate')

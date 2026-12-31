@@ -1,6 +1,6 @@
 const get = id => document.getElementById(id)
-const rayNames = ['Raster','Proxy rays','Triangle shadows','Triangle shadows + reflections']
-const cameraNames = ['Wide','Flagship','Dreadnought','Interceptor']
+const rayNames = {0:'Raster',1:'Proxy rays',2:'Triangle shadows · proxy reflections',
+  3:'Triangle shadows + reflections',auto:'Automatic'}
 
 export function controls(actions, state) {
   let idle, notice
@@ -20,7 +20,8 @@ export function controls(actions, state) {
     play:['Space',actions.pause],
     slow:['KeyZ',actions.slow],
     replay:['KeyR',actions.replay],
-    camera:['KeyC',() => { actions.camera(); announce(cameraNames[state.rig.index]) }],
+    camera:['KeyC',() => { actions.camera(); announce(state.rig.name) }],
+    fleet:['KeyB',() => { actions.fleet(); announce(state.fleet+' ships') }],
     fire:['Enter',() => actions.fire(0,0)],
     rays:['KeyT',() => { actions.rays(); announce(rayNames[state.rays]) }],
     stats:['KeyG',() => { get('meter').hidden = !get('meter').hidden }],
@@ -41,7 +42,8 @@ export function controls(actions, state) {
     get('play').innerHTML = state.paused ? '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>' : pauseIcon
     name('slow','Quarter speed (Z)',state.speed < 1)
     name('replay','Restart battle (R)')
-    name('camera','Switch camera (C) · '+cameraNames[state.rig.index])
+    name('camera','Switch camera (C) · '+state.rig.name)
+    name('fleet','Restart with '+(state.fleet === 512 ? 256 : 512)+' ships (B)',state.fleet === 512)
     name('fire','Fire at centre (Enter)')
     name('rays','Switch ray tracing (T) · '+rayNames[state.rays])
     name('stats','Performance (G)',!get('meter').hidden)
@@ -83,7 +85,7 @@ export function performanceMeter(state) {
   let start = 0, frames = 0
   return {
     sample({gpu}) { times.push(gpu) },
-    update(now, canvas, size, destroyed) {
+    update(now, canvas, size, {destroyed,packet}) {
       frames++
       if (now-start<550) return
       const {backend, timed} = state.renderer
@@ -92,8 +94,9 @@ export function performanceMeter(state) {
       const cadence = state.paused ? 'Paused' : fps+' fps'
       const rows = [backend+'  ·  '+cadence, timed ? 'GPU median  '+gpu : 'GPU timing unavailable',
         size.join('×')+' → '+canvas.width+'×'+canvas.height,
-        backend==='WebGPU' ? rayNames[state.rays] : 'Raster',
-        destroyed+' of 66 modules detached']
+        rayNames[state.renderer.rays],
+        state.fleet+' ships · '+packet[1]+' modules',
+        destroyed+' detached']
       node.textContent = rows.join('\n')
       start = now
       frames = times.length = 0

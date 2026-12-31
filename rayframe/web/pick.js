@@ -39,11 +39,17 @@ export function pick(models, packet, camera, aspect, x, y) {
   let index = -1, distance = Infinity
   for (let j=0;j<packet[1];j++) {
     const p = 4+j*16
+    const model = models[packet[p+3]]
+    if (model.radius !== undefined) {
+      const x = packet[p]-camera.eye[0], y = packet[p+1]-camera.eye[1], z = packet[p+2]-camera.eye[2]
+      const t = x*direction[0]+y*direction[1]+z*direction[2]
+      const r = model.radius*packet[p+7]
+      if (t+r<near || t-r>distance || x*x+y*y+z*z-t*t>r*r) continue
+    }
     const local = ([a,b,c]) => [4,8,12].map(k =>
       (a*packet[p+k]+b*packet[p+k+1]+c*packet[p+k+2])/packet[p+7])
     const origin = local(camera.eye.map((v,k) => v-packet[p+k]))
-    const v = models[packet[p+3]].vertices
-    const hit = intersect(v,origin,local(direction),near,distance)
+    const hit = intersect(model.vertices,origin,local(direction),near,distance)
     if (hit<distance) {
       distance = hit
       index = j

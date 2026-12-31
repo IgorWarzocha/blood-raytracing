@@ -14,16 +14,19 @@ export function dress(packet, models, time, out, shots) {
     points.push({position:[x,y,z],color:packet.subarray(b+8,b+11),intensity:r*power*1.8})
   }
   points.sort((a,b) => b.intensity-a.intensity)
+  const exhaustLimit = out.length - 12*shots.length
   for (let j=0;j<count;j++) {
     const n = 4+16*j, id = packet[n+3], scale = packet[n+7]
     if (packet[n+15]) destroyed++
     if (packet[n+11]) continue
-    const hot = (id>=6 && id<12) || id>=15
+    const hot = id < 30 ? (id>=6 && id<12) || (id>=15 && id<18) || id>=24 : id%6>=3
+    const light = id>=42 || (id>=12 && id<18)
     const color = hot ? [1,.128,.022] : [.045,.47,1]
     for (const {position:[x,y,z],radius} of models[id].attachments) {
+      if (i+12>exhaustLimit) break
       const r = scale*radius
       const flicker = .89+.07*Math.sin(time*35+i)+.04*Math.sin(time*73+j)
-      const length = r*(id<12 ? 6.9 : 13.5)*flicker
+      const length = r*(light ? 11.3 : 6.9)*flicker
       for (let k=0;k<3;k++) {
         const a=n+k
         out[i+k]=packet[a]+scale*(x*packet[a+4]+y*packet[a+8]+(z-.02)*packet[a+12])
@@ -32,7 +35,7 @@ export function dress(packet, models, time, out, shots) {
       out[i+3]=r*1.1
       out[i+7]=1
       out.set(color,i+8)
-      out[i+11]=flicker*(id<12 ? 5 : 10)
+      out[i+11]=flicker*(light ? 7.9 : 5)
       i+=12
     }
   }

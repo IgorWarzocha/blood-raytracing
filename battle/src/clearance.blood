@@ -1,0 +1,64 @@
+namespace battle
+
+// Keep a whole wing on the same side of a large vessel. Choose the side
+// from the flight plane, not the current position, so the manoeuvre never
+// flips halfway through a pass. The gradient turns the nose into the climb.
+@derive(Copy)
+priv struct Approach {
+    point: rayframe.Vec3
+    course: rayframe.Vec3
+    altitude: f32
+    grade: f32
+    spacing: f32
+}
+
+priv fn clear_hull(mut a: Approach, center: rayframe.Vec3, span: f32, height: f32) {
+    veer(mut a, center, center, span, height)
+}
+
+priv fn veer(mut a: Approach, center: rayframe.Vec3, station: rayframe.Vec3, span: f32, height: f32) {
+    let x = a.point.x - center.x
+    let z = a.point.z - center.z
+    let d2 = x * x + z * z
+    let radial = d2 / (span * span)
+    if radial >= 6.0 { return }
+    let above = a.altitude + a.grade * station.x > station.y
+    let side: f32 = if above { 1.0 } else { -1.0 }
+    // A paraboloid bounds the swept hull from above or below. Blend
+    // smoothly into its tangent over the last few metres of clearance.
+    let curve = height / (span * span)
+    let gap = height + a.spacing - 0.5 * curve * d2 - side * (a.point.y - center.y)
+    if gap <= -3.0 { return }
+    let mix = std.num.min(1.0, (gap + 3.0) / 6.0)
+    let climb = if gap >= 3.0 { gap } else { 3.0 * mix * mix }
+    // Ease back onto the original track outside the hull's footprint.
+    let u = std.num.max(0.0, (radial - 1.0) * 0.2)
+    let weight = 1.0 - u * u * (3.0 - 2.0 * u)
+    let radial_speed = x * a.course.x + z * a.course.z
+    let slope = -2.4 * u * (1.0 - u) * radial_speed / (span * span)
+    let tangent = -side * curve * radial_speed
+    a.point.y += side * climb * weight
+    a.course.y += mix * weight * (tangent - a.course.y) + side * climb * slope
+}
+
+priv fn steer(mut a: Approach, t: f32) {
+    veer(mut a, cathedral_position(t), cathedral_position(0.0), 23.0, 24.0)
+    clear_hull(mut a, flagship_station(), 9.0, 4.1)
+    clear_hull(mut a, escort_station(), 10.0, 4.6)
+    clear_hull(mut a, dreadnought_station(), 13.0, 6.5)
+    clear_hull(mut a, destroyer_station(), 13.0, 5.5)
+    // Route around each formation on one side. The collectors share
+    // the carrier's lane so they cannot steer a flight back into its ring.
+    for kind in 0..4 {
+        let k = kind.to_f32()
+        let lane = if kind == 2 { carrier_position(0.0) } else { line_station(kind, 1.5, 0.0) }
+        for rank in 0..5 {
+            let line = rank.to_f32()
+            if (a.point.z - line_depth(k, line)).abs() > 34.0 { continue }
+            let station = line_station(kind, line, line_phase(k, line, t))
+            let height = 2.1 + 3.4 * line_size(k, line)
+            veer(mut a, station, lane, 1.82 * height, height)
+        }
+    }
+    veer(mut a, carrier_position(t), carrier_position(0.0), 21.5, 19.5)
+}

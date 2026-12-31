@@ -1,6 +1,6 @@
 // The Wasm allocation is caller-owned. Its view is borrowed until the next
 // call into Wasm, which may grow memory and detach every old view.
-export const capacity = 32768
+export const capacity = 65536
 export const uniformFloats = 80
 
 export function frameSource(exports, write) {
@@ -100,9 +100,10 @@ export function uniforms(out, camera, width, height, jitter, count, rays, lights
 export class Resolution {
   constructor(scale = .75) {
     this.scale = scale
+    this.rays = 3
     this.samples = []
   }
-  sample(ms, hardwareTime) {
+  sample(ms, hardwareTime, autoRays = false, autoScale = true) {
     if (!Number.isFinite(ms) || ms <= 0) return
     const window = this.samples
     window.push(ms)
@@ -110,7 +111,17 @@ export class Resolution {
     const high = hardwareTime ? 14.9 : 20
     const low = hardwareTime ? 10.7 : 17.4
     const recent = window.slice(-12).sort((a,b) => a-b)
-    if (recent[5]>high || recent[3]>high*.97 && recent[9]>high*1.3) {
+    const slow = recent[5]>high || recent[3]>high*.97 && recent[9]>high*1.3
+    // Preserve primary detail and triangle shadows before cutting more
+    // pixels. Latch the cheaper reflections to avoid oscillating every cut.
+    const pressured = slow || (!hardwareTime && recent[8]>26)
+    if (autoRays && this.rays===3 && pressured &&
+        (!autoScale || !hardwareTime || this.scale<=.7 || recent[5]>high*1.35)) {
+      this.rays = 2
+    } else if (!autoScale) {
+      window.length = 0
+      return
+    } else if (slow) {
       const step = recent[5] > high*1.5 ? .15 : .05
       this.scale = Math.max(.5,this.scale-step)
     } else if (window.length>=72) {

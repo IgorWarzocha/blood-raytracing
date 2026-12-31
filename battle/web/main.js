@@ -7,7 +7,8 @@ const get = id => document.getElementById(id)
 const stage = get('stage')
 const query = new URLSearchParams(location.search)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-const state = {paused:reduced.matches, speed:1, rig:new Camera(), rays:3}
+const fleet = query.get('fleet') === '512' ? 512 : 256
+const state = {paused:reduced.matches, speed:1, rig:new Camera(), rays:'auto', fleet}
 const meter = performanceMeter(state)
 const bench = query.has('benchmark')
 const samples = {frames:[],gpu:[],backends:[]}
@@ -33,8 +34,9 @@ const actions = {
   pause() { state.paused = !state.paused; invalidate() },
   slow() { state.speed = state.speed === 1 ? .25 : 1 },
   camera() { state.rig.select(state.rig.index+1); invalidate() },
-  rays() { state.rays = (state.rays+1)%4; invalidate() },
-  replay() { time = 0; sim.reset(); state.rig.select(0); invalidate() },
+  rays() { state.rays = state.rays==='auto' ? 0 : state.rays===3 ? 'auto' : state.rays+1; invalidate() },
+  replay() { time = 0; sim.reset(state.fleet); state.rig.select(0); invalidate() },
+  fleet() { state.fleet = state.fleet === 512 ? 256 : 512; actions.replay() },
   fire(x,y) {
     if (!view || stopped) return
     sim.fire(view,aspect,x,y)
@@ -96,7 +98,8 @@ function record(now) {
     const j = 4+16*i
     return {id:p[j+3], offset:Math.hypot(p[j]-p[20],p[j+1]-p[21],p[j+2]-p[22])}
   })
-  samples.frames.push({now,time,size,damage:scene.destroyed,escort})
+  samples.frames.push({now,time,size,rays:state.renderer.rays,damage:scene.destroyed,escort,
+    ships:state.fleet,modules:p[1],effects:p[2]})
 }
 
 function tick(now) {
@@ -118,7 +121,7 @@ function tick(now) {
       if (bench) record(now)
       get('loading').hidden = true
     }
-    if (scene) meter.update(now,canvas,size,scene.destroyed)
+    if (scene) meter.update(now,canvas,size,scene)
     animation = requestAnimationFrame(tick)
   } catch (error) {
     report(error)
@@ -138,7 +141,7 @@ async function start() {
     fetch(assets.sky ?? 'orbit.webp').then(r => r.blob()).then(blob => createImageBitmap(blob))
   ])
   sky = image
-  sim = await battle(wasm)
+  sim = await battle(wasm,state.fleet)
   if (/^[0-3]$/.test(query.get('rays'))) state.rays = Number(query.get('rays'))
   await graphics(query.get('backend') ?? 'auto')
   keys = flightControls(stage,state.rig,actions.fire,() => { settle = 8 })

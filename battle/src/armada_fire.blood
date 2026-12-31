@@ -24,16 +24,19 @@ priv fn broadside(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32],
     let gun = module_pose(state, source, t)
     let scale = hull_scale(gun)
     let mark = module_pose(state, target, t)
-    let hit = mark.point(v(0.48, 0.45, -0.4))
+    let hit = mark.point(pivot(model_id(target, state)))
+    let fired = false
     for i in 0..2 {
+        let (mount, socket) = line_gun(source, group, i)
+        if !powered(state, mount) { continue }
+        fired = true
         let phase = age - i.to_f32() * 0.164
-        let x = i.to_f32() * 1.25 - 0.625
-        let muzzle = gun.point(v(x, 0.22, 4.39))
+        let muzzle = gun.point(socket)
         muzzle_flash(mut f, mut out, muzzle, color, scale, phase)
         let width = std.num.clamp(muzzle.z * 0.00083, 0.019, 0.094)
         bolt(mut f, mut out, muzzle, hit, color, phase, width)
     }
-    if age > 0.41 {
+    if fired && age > 0.41 {
         burst(mut f, mut out, hit, (age - 0.41) / 0.93, hull_scale(mark) * 0.94)
     }
 }
@@ -71,12 +74,13 @@ priv fn dogfight(mut f: rayframe.Frame, mut out: [f32], t: f32, state: [f32],
     let pass = (clock / cycle).floor().to_u64()
     let rank = (pass * 13 + lane * 7) % n
     let source = 138 + 3 * n * group + rank
-    if !powered(state, source) { return }
+    let (mount, socket) = wing_gun(source, group, pass % 2, n)
+    if !powered(state, mount) { return }
     let born = t - age
     let target = intercept(state, source, group, rank, born)
     if source == target { return }
     let craft = module_pose(state, source, born)
-    let muzzle = craft.point(v(0.0, 0.0, 4.9))
+    let muzzle = craft.point(socket)
     let mark = module_pose(state, target, born + 0.41).point(v(0.0, 0.0, -0.7))
     let width = std.num.clamp(muzzle.z * 0.00049, 0.012, 0.058)
     muzzle_flash(mut f, mut out, muzzle, color, hull_scale(craft), age)

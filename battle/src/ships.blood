@@ -3,6 +3,15 @@ namespace battle
 @export("battle_model")
 pub fn battle_model(id: u32, mut out: [f32]) -> u32 {
     let hull = rayframe.Mesh.new()
+    if id >= 54 { return 0 }
+    if id >= 30 {
+        line_ship(mut hull, id)
+        return hull.write(mut out)
+    }
+    if id >= 18 {
+        titan(mut hull, id)
+        return hull.write(mut out)
+    }
     match id {
         0 => flagship(mut hull)
         1 => outrigger(mut hull, -1.0)
@@ -30,6 +39,8 @@ pub fn battle_model(id: u32, mut out: [f32]) -> u32 {
 // All pieces share the intact ship's frame. Spin detached parts about
 // their local mass centres, never about the old ship origin.
 priv fn pivot(model: u32) -> rayframe.Vec3 {
+    if model >= 30 { return line_pivot(model) }
+    if model >= 18 { return titan_pivot(model) }
     match model {
         0 => v(0.0, 0.0, -1.65)
         1 => v(-1.16, 0.0, -2.19)

@@ -48,6 +48,30 @@ priv fn line_pivot(id: u32) -> rayframe.Vec3 {
     }
 }
 
+// Return both the mount's module index and its local muzzle. A missing
+// bank or pod must not keep shooting through the gap it left behind.
+priv fn line_gun(core: u64, group: u64, barrel: u64) -> (u64, rayframe.Vec3) {
+    let side: f32 = if barrel == 0 { -1.0 } else { 1.0 }
+    match group {
+        0 => (core, v(side * 0.86, 0.075, 4.86))
+        1 => if barrel == 0 { (core + 5, v(-2.69, 0.56, 5.0)) }
+            else { (core + 10, v(3.69, -0.56, 5.0)) }
+        2 => (core, v(0.0, side * 0.49, 5.0))
+        _ => (core, v(side * 0.29, -0.08, 4.42))
+    }
+}
+
+priv fn wing_gun(core: u64, group: u64, barrel: u64, n: u64) -> (u64, rayframe.Vec3) {
+    let side: f32 = if barrel == 0 { -1.0 } else { 1.0 }
+    let wing = core + (barrel + 1) * n
+    match group {
+        0 => (core, v(0.0, -0.34, 5.0))
+        1 => (core, v(0.0, 0.0, 5.0))
+        2 => (wing, v(side * 2.84, 0.54, 4.83))
+        _ => (wing, v(side * 1.16, 0.0, 5.0))
+    }
+}
+
 // A square-section loft costs twelve triangles. Stations use the same
 // z, x, y, half-width, half-height order as the armoured hull profiles.
 priv fn spar(mut h: rayframe.Mesh, paint: rayframe.Material, a: [f32; 5], b: [f32; 5]) {

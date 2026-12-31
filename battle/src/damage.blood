@@ -134,6 +134,7 @@ priv fn advance(mut state: [f32], t: f32) {
         }
     }
     advance_barrages(mut state, t)
+    advance_siege(mut state, t)
     for i in 0..module_count(state) {
         let due = state[slot(i) + 27]
         if due > 0.0 && t >= due {

@@ -1,4 +1,4 @@
-import { acceleration, instances as worldTree } from './bvh.js'
+import { acceleration, instanceTree } from './bvh.js'
 import { capacity, uniformFloats, uniforms, unpack } from './scene.js'
 import { gpuTimer } from './timer.js'
 import { pipelines, group, skyMap } from './pipelines.js'
@@ -71,6 +71,7 @@ function setup(device, pipe, geo, sky, timer) {
   queue.writeBuffer(mesh,0,geo.mesh)
   queue.writeBuffer(proxies,0,geo.boxes)
   const bvh = acceleration(geo)
+  const worldTree = instanceTree(bvh.models)
   const nodes = allocate(STORAGE,bvh.nodes.byteLength)
   const triangles = allocate(STORAGE,bvh.triangles.byteLength)
   const world = allocate(STORAGE,capacity*4)
@@ -101,7 +102,7 @@ function setup(device, pipe, geo, sky, timer) {
       valid = false
     }
     const {draws,count,beams:segments} = unpack(packet,geo.ranges,poses,effects)
-    if (rays && count) queue.writeBuffer(world,0,worldTree(packet,bvh.models))
+    if (rays && count) queue.writeBuffer(world,0,worldTree(packet))
     const phase = frame % 2
     const reuse = valid && !reset && temporal && previousCount === count
     const [x,y] = temporal ? offsets[frame % offsets.length] : [0,0]
